@@ -2,7 +2,30 @@
   <img src="assets/icon_256.png" alt="Zone of the Enders Recompiled" width="160">
 </p>
 
-# Zone of the Enders Recompiled
+<h1 align="center">Zone of the Enders Recompiled</h1>
+
+<p align="center">
+  <b>Zone of the Enders (PS2) as native PC code - translated and compiled from your own disc on your own PC.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/almost-drowned-rat/ZoneOfTheEnders-Recompiled?label=release"></a>
+  <a href="https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest"><img alt="Android" src="https://img.shields.io/github/v/release/almost-drowned-rat/ZOE-Recompiled-Android?label=android"></a>
+  <img alt="Windows | Linux | Android" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android-informational">
+  <img alt="Vulkan 1.3" src="https://img.shields.io/badge/renderer-Vulkan%201.3-red">
+  <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-green"></a>
+</p>
+
+<p align="center">
+  <a href="#highlights">Highlights</a> ·
+  <a href="#play-in-three-steps">Play in three steps</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#what-you-need">What you need</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#known-issues">Known issues</a> ·
+  <a href="#building-from-source">Building</a> ·
+  <a href="https://github.com/almost-drowned-rat/ZOE-Recompiled-Android">Android</a>
+</p>
 
 A static recompilation of *Zone of the Enders* (PlayStation 2, USA, SLUS-20148) into native PC code, with a Vulkan
 renderer and a set of modern extras: higher resolutions, widescreen, antialiasing, a settings menu inside the game,
@@ -14,24 +37,42 @@ and the Japanese voices with subtitles in English, French, German, Italian, Span
 
 > **AI disclosure:**  AI assistance yes (Claude Code by Anthropic).
 
-**Features at a glance**
+## Highlights
 
-- **Native PC code, no emulator** - the PS2's program, its vector units and its sound processor are translated to C++
-  ahead of time; the picture is drawn with **Vulkan**.
-- **Built from your own disc on your PC** - one first start of about 10 minutes; after it, the `game` folder is all
-  you need.
-- **Windows and Linux** (`zoe_launcher.exe`, `ZOE-x86_64.AppImage`) - and **Android** as an app of its own:
-  [ZOE Recompiled for Android](https://github.com/almost-drowned-rat/ZOE-Recompiled-Android)
-  (latest: [v0.5.1](https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest)).
-- **Higher resolutions** (up to 5x), **widescreen** 16:9 / 16:10 / 21:9 (widened, never stretched), field of view.
-- **Antialiasing** (FXAA, SMAA, SSAA 2x / 4x), anisotropic filter, bloom, FSR 1 upscaling.
-- **RECOMP OPTIONS** - a settings menu inside the game's own OPTIONS menu, in the game's style.
-- **The Japanese voices** with your Japanese disc, and subtitles in **English, French, German, Italian, Spanish or
-  Japanese** (the subtitle pack).
-- **Controllers with rumble**, keyboard, a performance overlay (FPS, frame time, game speed).
-- **Texture packs**, and crash reports to attach to an issue.
+| | | |
+|---|---|---|
+| ⚙️ | **Native PC code, no emulator** | - the PS2's program translated to C++ ahead of time<br>- its vector units and the sound processor translated too<br>- no CPU emulation at run time<br>- the picture drawn with Vulkan<br>- window, input and sound through SDL3 |
+| 💿 | **Built from your own disc** | - your USA disc image, ISO or CHD<br>- translated and compiled on your own PC<br>- one first start of about 10 minutes<br>- your discs unpacked into the `game` folder<br>- disc images only read, never changed<br>- keep the `game` folder and you need no disc image again |
+| 🖥️ | **Resolution and widescreen** | - render resolution up to 5x<br>- 16:9, 16:10 and 21:9 - widened, never stretched<br>- field of view<br>- window, fullscreen or borderless |
+| ✨ | **Post processing** | - antialiasing: FXAA, SMAA, SSAA 2x / 4x<br>- anisotropic filter<br>- bloom and its strength<br>- upscaling: bilinear or FSR 1 |
+| 🧰 | **RECOMP OPTIONS** | - a settings menu inside the game's own OPTIONS menu<br>- drawn in the game's own style<br>- POST PROCESSING, DISPLAY, PERFORMANCE, RENDERING, LANGUAGE<br>- texture filtering and shader compile mode<br>- Triangle sets a line back to its default |
+| 🗣️ | **The Japanese voices** | - with your Japanese disc image (SLPM-65019) and the subtitle pack<br>- the original Japanese voice cast<br>- on the Japanese lines' timing<br>- the movies with speech in their Japanese version |
+| 💬 | **Subtitles in six languages** | - English, French, German and Italian from the US disc<br>- the subtitle pack: a new translation from the Japanese into English, French, German, Italian and Spanish<br>- Japanese subtitles (the Japanese disc's own lines)<br>- Spanish weapon and mission descriptions and VR training texts<br>- subtitles in cutscenes and in gameplay, each on its own |
+| 🎮 | **Controls** | - a controller works as a DualShock 2, with rumble<br>- keyboard by key position, the same on every layout<br>- Alt+Enter: window or fullscreen<br>- F1: the performance overlay |
+| 📊 | **Performance** | - V-sync, FPS, frame time and game speed, each on or off<br>- FPS, frame time and game speed shown in a corner<br>- game speed: 100 % = as fast as on the console<br>- F1 shows or hides the overlay |
+| 🧩 | **Texture packs** | - one folder each inside `textures`<br>- chosen with TEXTURES in RECOMP OPTIONS |
+| 🛟 | **Crash reports** | - after a crash: a zip with the log, your settings and the system's details<br>- `data/logs` holds what the last run did<br>- attach it to an issue |
+| 🐧 | **Windows, Linux and Android** | - Windows 10 / 11: `zoe_launcher.exe`<br>- Linux: `ZOE-x86_64.AppImage` or the tar.gz<br>- builds with `recomplauncher.json` for RecompLauncher<br>- Android as an app of its own: [ZOE Recompiled for Android](https://github.com/almost-drowned-rat/ZOE-Recompiled-Android) |
 
-Details: [Features](#features).
+## Play in three steps
+
+1. **Download** `zoe_launcher.exe` (Windows) or `ZOE-x86_64.AppImage` (Linux) from the [latest release](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest) into a folder you can write to (or the [Android app](https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest)).
+2. **Start it and pick your disc image** - *Zone of the Enders* (USA, SLUS-20148) as ISO or CHD (and, if you like, the Japanese disc and the subtitle pack).
+3. **Press Go and wait about 10 minutes once** while your game is translated and compiled - then play. Every later start goes straight in.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Your disc image<br/>(USA, ISO or CHD)"] --> B["Translate to C++<br/>program, vector units,<br/>sound processor"]
+    B --> C["Compile<br/>for your PC"]
+    C --> D["Unpack the disc<br/>into game/"]
+    D --> E["Native ZOE<br/>Vulkan + SDL3"]
+```
+
+The game's program, the PS2's vector unit programs and the sound processor's modules are translated ahead of time;
+the translation of the program is checked against an interpreter of the PS2's processor. All of it runs on your own
+PC from your own disc image, so the download carries no game code.
 
 ---
 
@@ -79,7 +120,23 @@ and will change, and these are numbers from one machine and one scene set.
 - About 3 GB of free space (5 GB with the Japanese disc) and ~10 minutes for the first start (the translation, the
   compile and unpacking the discs run once)
 
+| | Windows | Linux |
+|---|---|---|
+| System | Windows 10 / 11, 64-bit | x86-64, glibc 2.35+ (Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3.5, Arch and newer) |
+| Processor | AVX2 | AVX2 |
+| Graphics | Vulkan 1.3 | Vulkan 1.3 |
+| Game | your *Zone of the Enders* (USA, SLUS-20148) disc image, ISO or CHD | same |
+| Space | about 3 GB (5 GB with the Japanese disc) | same |
+| First start | about 10 minutes, once | same |
+
 ## Getting started
+
+Direct downloads of the latest release:
+[`zoe_launcher.exe`](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest/download/zoe_launcher.exe) ·
+[`ZOE-windows-x86_64.zip`](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest/download/ZOE-windows-x86_64.zip) ·
+[`ZOE-x86_64.AppImage`](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest/download/ZOE-x86_64.AppImage) ·
+[`ZOE-linux-x86_64.tar.gz`](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest/download/ZOE-linux-x86_64.tar.gz) ·
+[`ZOE-subtitles.pak`](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest/download/ZOE-subtitles.pak)
 
 1. Download `zoe_launcher.exe` (Windows) or `ZOE-x86_64.AppImage` (Linux) from the [Releases](../../releases) page
    and put it in a folder you can write to (not *Program Files*) - the game keeps its saves and settings in that
@@ -100,12 +157,20 @@ first line instead of an image - the Japanese disc and the subtitle pack in it a
 
 ## Features
 
-### Native port, no emulator
+Click a topic to open it.
+
+<details>
+<summary><b>Native port, no emulator</b></summary>
+
 - The PS2's program is translated to C++ ahead of time and compiled for the PC - no CPU emulation at run time.
 - The PS2's vector units and the game's sound processor run as translated code too; the GS is drawn with
   **Vulkan**, window, input and sound through **SDL3**.
 
-### RECOMP OPTIONS - in the game's own OPTIONS menu
+</details>
+
+<details>
+<summary><b>RECOMP OPTIONS - in the game's own OPTIONS menu</b></summary>
+
 The OPTIONS screen shows VIBRATION, SOUND, **RECOMP OPTIONS** and EXIT. RECOMP OPTIONS opens pages drawn in the
 game's own style:
 
@@ -119,7 +184,11 @@ game's own style:
 
 Up / down chooses a line, left / right changes it, **Triangle** sets a line back to its default.
 
-### Languages and the Japanese voices
+</details>
+
+<details>
+<summary><b>Languages and the Japanese voices</b></summary>
+
 - Subtitles in **English, French, German or Italian** - all four are on the US disc already.
 - With your Japanese disc image **and** the subtitle pack, **VOICES** offers the original Japanese voice cast, on the
   Japanese lines' timing; the movies with speech come in their Japanese version. Without the pack there are no
@@ -132,14 +201,25 @@ Up / down chooses a line, left / right changes it, **Triangle** sets a line back
   - Spanish weapon and mission descriptions and VR training texts (the menus stay in English); the Japanese
     subtitles are drawn with Noto Sans JP.
 
-### Controls
+</details>
+
+<details>
+<summary><b>Controls</b></summary>
+
 - A controller works as a DualShock 2, **with rumble**.
 - Keyboard (by key position, the same on every layout): W A S D left stick, arrow keys D-pad, Enter / Backspace
   Start / Select, I / J / K / L Triangle / Square / Cross / Circle, U / O L1 / R1, Z / P L2 / R2.
 - Alt+Enter switches between window and fullscreen, F1 shows or hides the performance overlay (FPS, frame time, game speed - 100 % = as fast as on the console).
 
-### Texture packs
+</details>
+
+<details>
+<summary><b>Texture packs</b></summary>
+
 Put a texture pack in a folder inside `textures` in the game's folder; TEXTURES in RECOMP OPTIONS chooses it.
+
+</details>
+
 
 ## Files in the game's folder
 
