@@ -104,7 +104,7 @@ public class ZoeActivity extends SDLActivity {
         startRunLog();
         applyPendingSaves();            // a saves import staged before the restart: swapped in before the game runs
         prepareUserDirs();
-        noteJapaneseDisc();
+        settingDefaults();
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
@@ -687,27 +687,48 @@ public class ZoeActivity extends SDLActivity {
         }
     }
 
-    /** The Japanese disc for the game's VOICES line: the PC launcher writes "disc_ja=<its unpacked folder>" into
-     *  pc_settings.ini (its second disc line), and the game offers VOICES Japanese only with that line (and the
-     *  subtitle pack). The Android setup unpacks the disc into game/disc_ja but never wrote the line - so the Japanese
-     *  voices could not be chosen. Done here before every start: the line added when the folder is there and the line
-     *  is missing (also for games set up by an older version, no rebuild needed). */
-    private void noteJapaneseDisc() {
+    /** Settings the app adds to pc_settings.ini before every start, each only when its line is missing (a player's
+     *  own choice is never changed):
+     *  - disc_ja=<game/disc_ja>: the game offers VOICES Japanese only with that line (and the subtitle pack). The PC
+     *    launcher writes it (its second disc line); the Android setup unpacks the disc into game/disc_ja but never
+     *    wrote the line - the Japanese voices could not be chosen (0.5.x). Added when the folder is there.
+     *  - vsync=on: V-SYNC on by default (the maintainer 2026-12-08: in every release; the toolkit's default is off).
+     *    Once with 0.6.0 it is set on for everyone, also over an "off" (the maintainer 2026-12-08: "setze es bei jedem
+     *    user zurück auf on"); after that the player's own choice stays. */
+    private void settingDefaults() {
         File root = userDir(this), ja = new File(new File(root, "game"), "disc_ja"), ini = new File(root, "pc_settings.ini");
-        if (!new File(ja, "SLPM_650.19").isFile()) return;
         String text = ini.isFile() ? readText(ini) : "";
-        for (String line : text.split("\n"))
-            if (line.trim().startsWith("disc_ja=") && line.trim().length() > "disc_ja=".length()) return;
+        java.util.List<String> add = new java.util.ArrayList<>();
+        if (new File(ja, "SLPM_650.19").isFile() && !hasSetting(text, "disc_ja")) add.add("disc_ja=" + ja.getAbsolutePath());
+        android.content.SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+        boolean vsyncReset = !prefs.getBoolean("vsync_on_060", false);
+        if (vsyncReset || !hasSetting(text, "vsync")) add.add("vsync=on");
+        if (add.isEmpty()) return;
         StringBuilder out = new StringBuilder();
-        for (String line : text.split("\n"))
-            if (!line.trim().startsWith("disc_ja=") && !(line.isEmpty() && out.length() == 0)) out.append(line).append('\n');
-        out.append("disc_ja=").append(ja.getAbsolutePath()).append('\n');
+        for (String line : text.split("\n")) {
+            String t = line.trim();
+            if (t.isEmpty() && out.length() == 0) continue;
+            if (t.startsWith("disc_ja=") && add.get(0).startsWith("disc_ja=")) continue;   // an empty one replaced
+            if (t.startsWith("vsync=") && add.contains("vsync=on")) continue;               // replaced by on
+            out.append(line).append('\n');
+        }
+        for (String l : add) out.append(l).append('\n');
         try (FileOutputStream o = new FileOutputStream(ini)) {
             o.write(out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            Log.i(TAG, "pc_settings.ini: disc_ja=" + ja.getAbsolutePath() + " (the Japanese voices can be chosen)");
+            Log.i(TAG, "pc_settings.ini: added " + add);
+            if (vsyncReset) prefs.edit().putBoolean("vsync_on_060", true).apply();
         } catch (IOException e) {
-            Log.w(TAG, "pc_settings.ini: disc_ja not written: " + e);
+            Log.w(TAG, "pc_settings.ini: " + add + " not written: " + e);
         }
+    }
+
+    /** A "key=value" line with a value in the settings text. */
+    private static boolean hasSetting(String text, String key) {
+        for (String line : text.split("\n")) {
+            String t = line.trim();
+            if (t.startsWith(key + "=") && t.length() > key.length() + 1) return true;
+        }
+        return false;
     }
 
     /** Dirs 2770, files 0660 (the app writes -rw------- by default). */
