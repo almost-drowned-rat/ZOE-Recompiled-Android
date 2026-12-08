@@ -104,6 +104,7 @@ public class ZoeActivity extends SDLActivity {
         startRunLog();
         applyPendingSaves();            // a saves import staged before the restart: swapped in before the game runs
         prepareUserDirs();
+        noteJapaneseDisc();
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         immersive();
@@ -683,6 +684,29 @@ public class ZoeActivity extends SDLActivity {
             File d = new File(userDir(this), name);
             d.mkdirs();
             shareTree(d);
+        }
+    }
+
+    /** The Japanese disc for the game's VOICES line: the PC launcher writes "disc_ja=<its unpacked folder>" into
+     *  pc_settings.ini (its second disc line), and the game offers VOICES Japanese only with that line (and the
+     *  subtitle pack). The Android setup unpacks the disc into game/disc_ja but never wrote the line - so the Japanese
+     *  voices could not be chosen. Done here before every start: the line added when the folder is there and the line
+     *  is missing (also for games set up by an older version, no rebuild needed). */
+    private void noteJapaneseDisc() {
+        File root = userDir(this), ja = new File(new File(root, "game"), "disc_ja"), ini = new File(root, "pc_settings.ini");
+        if (!new File(ja, "SLPM_650.19").isFile()) return;
+        String text = ini.isFile() ? readText(ini) : "";
+        for (String line : text.split("\n"))
+            if (line.trim().startsWith("disc_ja=") && line.trim().length() > "disc_ja=".length()) return;
+        StringBuilder out = new StringBuilder();
+        for (String line : text.split("\n"))
+            if (!line.trim().startsWith("disc_ja=") && !(line.isEmpty() && out.length() == 0)) out.append(line).append('\n');
+        out.append("disc_ja=").append(ja.getAbsolutePath()).append('\n');
+        try (FileOutputStream o = new FileOutputStream(ini)) {
+            o.write(out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Log.i(TAG, "pc_settings.ini: disc_ja=" + ja.getAbsolutePath() + " (the Japanese voices can be chosen)");
+        } catch (IOException e) {
+            Log.w(TAG, "pc_settings.ini: disc_ja not written: " + e);
         }
     }
 
