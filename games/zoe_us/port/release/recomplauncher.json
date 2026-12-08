@@ -109,13 +109,11 @@
     },
     {
       "id": "antialiasing", "label": "Antialiasing",
-      "help": "Smoother edges. SSAA draws the picture larger and costs the most.",
+      "help": "Smoother edges.",
       "choices": [
         { "label": "Off", "set": { "antialiasing": "off" } },
         { "label": "FXAA", "set": { "antialiasing": "fxaa" } },
-        { "label": "SMAA", "set": { "antialiasing": "smaa" } },
-        { "label": "SSAA 2x", "set": { "antialiasing": "ssaa2" } },
-        { "label": "SSAA 4x", "set": { "antialiasing": "ssaa4" } }
+        { "label": "SMAA", "set": { "antialiasing": "smaa" } }
       ],
       "defaults": { "antialiasing": "off" }
     },
@@ -141,6 +139,18 @@
       "defaults": { "upscaling": "linear" }
     },
     {
+      "id": "sharpening", "label": "Sharpening",
+      "help": "Sharper textures and details, with Bilinear or FSR.",
+      "choices": [
+        { "label": "Off", "set": { "sharpening": "off" } },
+        { "label": "Low", "set": { "sharpening": "low" } },
+        { "label": "Medium", "set": { "sharpening": "medium" } },
+        { "label": "High", "set": { "sharpening": "high" } },
+        { "label": "Max", "set": { "sharpening": "max" } }
+      ],
+      "defaults": { "sharpening": "off" }
+    },
+    {
       "id": "texture_filtering", "label": "Texture filtering", "advanced": true,
       "help": "Accurate filters textures exactly as the PS2, Fast by the graphics card (quicker), Auto picks.",
       "choices": [
@@ -149,6 +159,16 @@
         { "label": "Fast", "set": { "texture_filtering": "fast" } }
       ],
       "defaults": { "texture_filtering": "auto" }
+    },
+    {
+      "id": "gpu_blending", "label": "GPU blending", "advanced": true,
+      "help": "Compatible if the picture stays black or wrong, Fast the quickest, Auto picks by driver.",
+      "choices": [
+        { "label": "Auto", "set": { "gpu_blending": "auto" } },
+        { "label": "Fast", "set": { "gpu_blending": "fast" } },
+        { "label": "Compatible", "set": { "gpu_blending": "compatible" } }
+      ],
+      "defaults": { "gpu_blending": "auto" }
     }
   ],
   "actions": [

@@ -130,6 +130,23 @@ bool HasVideo(Archive& a, const Entry& e) {
     return false;
 }
 
+// A movie with sound (a voice / music stream: a private-stream-1 packet whose payload starts `ff 90 00 01`, channel
+// 1, in its first packs). The opening (ttlr1011: the song, Japanese lyrics on the JP disc - issue #3) and ADA's
+// annab001 have sound but no US subtitles (2026-12-07: 56 -> 58 movies from the JP disc); the one silent movie
+// (fa2r1281) has none.
+bool HasSound(Archive& a, const Entry& e) {
+    std::vector<u8> head(64 * kSectorSize);
+    const u32 n = std::min<u32>(64, (e.size + kSectorSize - 1) / kSectorSize);
+    if (!n || !a.disc->Read(a.base + e.sector, n, head.data())) return false;
+    const std::size_t end = std::size_t(n) * kSectorSize;
+    for (std::size_t i = 0; i + 9 <= end; ++i) {
+        if (head[i] != 0 || head[i + 1] != 0 || head[i + 2] != 1 || head[i + 3] != 0xBD) continue;
+        const std::size_t pay = i + 9 + head[i + 8];      // past the PES header (its length byte at +8)
+        if (pay + 4 <= end && head[pay] == 0xFF && head[pay + 1] == 0x90 && head[pay + 3] == 1) return true;
+    }
+    return false;
+}
+
 // The subtitles of a voice scene (docs/languages_research.md section 6, m9_design.md decision 1 (a)). A voice .pss
 // is an MPEG program stream in 4096-byte units, each one private-stream-1 packet (0xBD, sub-stream 0xFF) whose
 // payload starts `ff 90 00 <channel>`: channel 1 the voice, 0 the Japanese subtitles (JP disc), 7-10 the
@@ -1061,9 +1078,24 @@ bool ServeJapanese(Disc& ja, const std::string& path) {
         const Entry& j = *found->second;
         const u32 count = (j.size + kSectorSize - 1) / kSectorSize;
         if (!count) continue;
-        // A movie that speaks (subtitles on the US disc) or a text card: the Japanese one; a silent movie stays.
+        // A movie that speaks (subtitles on the US disc), sings or has sound without them (issue #3: the opening's
+        // song) or a text card: the Japanese one; a silent movie stays.
         std::vector<u8> prefix = SubtitlePrefix(us_dat, e, ja_dat, j, video, ModeOf(name));
-        if (video && prefix.empty() && !kTextCardMovies.count(name)) continue;
+        if (video && prefix.empty() && !kTextCardMovies.count(name) && !HasSound(us_dat, e)) continue;
+        // (A Japanese disc unpacked by an older launcher holds only the movies served then - the rest reads as
+        // zeros there: such a movie stays the US one until the Japanese disc is imported again.)
+        if (video && ja.IsUnpacked()) {
+            std::vector<u8> first(kSectorSize), last(kSectorSize);
+            const bool held = ja.Read(ja_dat.base + j.sector, 1, first.data()) &&
+                              ja.Read(ja_dat.base + j.sector + count - 1, 1, last.data()) &&
+                              first[0] == 0 && first[1] == 0 && first[2] == 1 && first[3] == 0xBA &&
+                              std::any_of(last.begin(), last.end(), [](u8 b) { return b != 0; });
+            if (!held) {
+                std::fprintf(stderr, "[dub] %s is not in the unpacked Japanese disc (an older launcher's): the US "
+                             "one - import the Japanese disc again in the launcher for it\n", name.c_str());
+                continue;
+            }
+        }
         const u32 lead = u32(prefix.size() / kSectorSize);
         if (lead) {
             us.MapBytes(cursor, std::move(prefix));

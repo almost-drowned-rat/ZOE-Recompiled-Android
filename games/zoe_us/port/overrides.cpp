@@ -549,8 +549,9 @@ std::vector<Line> PageLines(int page) {
         if (label == "LANGUAGE") label = "SUBTITLE LANGUAGE";
         // Two values side by side (as SOUND's STEREO MONAURAL); FSR PRESET's three too (the maintainer 2026-11-21:
         // all three shown, left / right between them).
+        // SHARPENING's five too (was FSR SHARPNESS's four, 2026-12-07).
         const bool row = s.values.size() == 2 || (s.values.size() == 3 && s.label == "FSR PRESET") ||
-                         (s.values.size() == 4 && s.label == "FSR SHARPNESS");
+                         (s.values.size() == 5 && s.label == "SHARPENING");
         lines.push_back({kSetting, label, i, s.value, row ? s.values : std::vector<std::string>{}});
     };
     if (page == kTopPage) {
@@ -675,7 +676,9 @@ void PageInput(lifted::Context* c, u32 held, u32 pressed) {
         return;
     }
     if (g_page_row >= n) g_page_row = n - 1;
-    held &= 0xF0u;
+    // The left stick as the d-pad on our pages (the maintainer 2026-12-08, as God of War II's: the game's pad word
+    // holds the d-pad only) - PadMenuHeld's direction bits are the game's (0x10 up, 0x20 right, 0x40 down, 0x80 left).
+    held = (held | ps2host::PadMenuHeld()) & 0xF0u;
     pressed &= 0x7000u;
     auto sound = [&](u32 id) {
         if (c) GameSound(*c, id);
@@ -981,10 +984,11 @@ void OptionsTexts() {
         if (l.values.size() == 2) {
             texts.push_back(text(l.values[0], 275.0f, y, l.value == l.values[0] ? kRed : kDark));
             texts.push_back(text(l.values[1], 375.0f, y, l.value == l.values[1] ? kRed : kDark));
-        } else if (l.values.size() == 3 || l.values.size() == 4) {
-            // FSR PRESET's three, FSR SHARPNESS's four (the maintainer 2026-11-21: all side by side)
-            static const float kAt3[3] = {230.0f, 320.0f, 410.0f}, kAt4[4] = {230.0f, 290.0f, 370.0f, 430.0f};
-            const float* at = l.values.size() == 3 ? kAt3 : kAt4;
+        } else if (l.values.size() == 3 || l.values.size() == 5) {
+            // FSR PRESET's three, SHARPENING's five (the maintainer 2026-11-21: all side by side; OFF LOW MEDIUM
+            // HIGH MAX inside the band's right end, 440)
+            static const float kAt3[3] = {230.0f, 320.0f, 410.0f}, kAt5[5] = {230.0f, 270.0f, 310.0f, 370.0f, 412.0f};
+            const float* at = l.values.size() == 3 ? kAt3 : kAt5;
             for (std::size_t k = 0; k < l.values.size(); ++k)
                 texts.push_back(text(l.values[k], at[k], y, l.value == l.values[k] ? kRed : kDark));
         } else if (!l.value.empty()) {
@@ -1420,7 +1424,8 @@ void OptionsCursor(lifted::Context& c) {
         g_frame_moved = false;
     }
     const u32 wait = Read32(state + kOptionsWait);
-    const u32 held = u32(ps2host::GuestMemory().Read(kPadHeld, 2)) & 0xF0u;
+    // (the left stick too for our RECOMP OPTIONS <-> EXIT move, as on our pages - PageInput)
+    const u32 held = (u32(ps2host::GuestMemory().Read(kPadHeld, 2)) | ps2host::PadMenuHeld()) & 0xF0u;
     const u32 row = Read32(state + kOptionsRow);
     if (wait == 0 && row == u32(kExitRow) && ((g_recomp_row && held == kHeldDown) || (!g_recomp_row && held == kHeldUp))) {
         g_recomp_row = !g_recomp_row;               // RECOMP OPTIONS <-> EXIT: the game stays on EXIT's row
@@ -1817,6 +1822,13 @@ void DubSceneStep(int step);
 
 void RegisterGameOverrides() {
     RegisterDub();
+    // VIF1 in one stage (2026-12-08): the toolkit's split (God of War II's gain) costs ZOE time - the boss replay in
+    // real time 90.4-91.5 % game speed with it, 92.7 % without (v0.8.7 93.1-93.6 %). PS2HOST_VIF1_SPLIT=1 tries it.
+    ps2host::SetVif1SplitDefault(false);
+    // Palettes baked into the texels (2026-12-08, the maintainer's go): the boss replay at 1440 GPU 47.2 -> 40.5 W,
+    // 720 16-17.6 -> 15.4-15.7 W, the same speed; hangar 168/168 as recorded. (The first run in a fresh pipeline cache
+    // may stall once while the driver builds baked mode's pipelines.) PS2HOST_GPU_BAKED_CLUT=0: the indices, as before.
+    ps2host::SetPaletteBakedDefault(true);
     // The subtitle language (see GameLanguage): an experiment of the language research (M9 groundwork,
     // 2026-11-13) - the game's own variable, set where the game sets it.
     ps2host::Override(0x00466388u, LanguageAtStart, "language index from the 'language' setting (US: English fixed)");
