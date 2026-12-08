@@ -21,6 +21,12 @@ own controls or touch buttons.
 
 ## Status
 
+**v0.6.0** - based on
+[Zone of the Enders Recompiled v0.8.8](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.8.8)
+(the Japanese opening with the Japanese voices, antialiasing FXAA / SMAA, sharpening). The BACK menu as in the newest
+Android ports: Import / Export with a subtitle import, Exit game, snap to grid and a fixed stick for the touch
+buttons. The game is built again once after the update.
+
 **v0.5.1** - smoother boss fights: the game's busy threads are no longer tied to fixed processor cores (on an Odin 2
 about half the stutters of v0.5.0). The game is **not** built again: v0.5.1 starts straight into the game after the
 update.
@@ -96,9 +102,9 @@ drops now and then at the beginning and gets better the longer you play; the sha
 - **The Japanese voices** - with your Japanese disc and the subtitle pack: the original Japanese cast, with subtitles
   in English, French, German, Italian, Spanish or Japanese.
 - **Gamepads and handheld controls** as a DualShock 2, **with rumble**.
-- **Touch buttons** - a full DualShock 2 on the screen; move, resize or hide single buttons, opacity, stick
-  sensitivity; on *Automatic* they hide while a gamepad is used.
-- **BACK menu** - controls, saves export / import, log export, boot animation, graphics driver, licences.
+- **Touch buttons** - a full DualShock 2 on the screen; move, resize (with snap to grid) or hide single buttons,
+  opacity, a floating or a fixed left stick, stick sensitivity; they hide while a gamepad is used.
+- **BACK menu** - controls, graphics driver, licences, import / export (saves, log, boot animation, subtitles), exit.
 - **Shaders kept** - every effect's shaders are built once on the device and kept for the next time.
 - **Always landscape**, the screen stays on during the setup.
 
@@ -106,13 +112,18 @@ drops now and then at the beginning and gets better the longer you play; the sha
 
 - **Gamepads** and a handheld's own controls work out of the box, as a DualShock 2.
 - **Touch:** DualShock 2 buttons on the screen (sticks, D-pad, the four face buttons, L1 / L2 / R1 / R2, START /
-  SELECT). With the touch buttons on *Automatic* they hide while a gamepad is used.
+  SELECT). They hide while a gamepad is used (a box in BACK > Controls > Controllers).
 - **BACK** opens a menu that slides in from the left:
-  - **Back to game**
-  - **Controls** - touch buttons on / off / automatic, the connected controllers, move and resize the touch
-    buttons, button size, hide single buttons, opacity, stick sensitivity, reset the layout
-  - **Settings** - **Saves** (export / import), **Export log**, **Boot animation**, **Graphics driver** (the system
-    driver or up to 5 kept Turnip packages), **About and licences**
+  - **Back to the game**
+  - **Controls** - **Controllers** (the connected ones, touch controls on / off and hidden while a controller is
+    used), **Edit touch controls** (button size: move and resize single buttons, snap to grid, grid size, size of all
+    buttons; opacity, show or hide single buttons, stick position floating / fixed, stick sensitivity), **Reset touch
+    layout**
+  - **Graphics driver** - the system driver or up to 5 kept Turnip packages
+  - **About and licences**
+  - **Import / Export** - **Saves** (export / import), **Export log**, **Boot animation**, **Subtitles** (import
+    `ZOE-subtitles.pak`)
+  - **Exit game** (asks first)
 
 ## Your files
 
@@ -124,7 +135,7 @@ drops now and then at the beginning and gets better the longer you play; the sha
   data/logs/        the logs (setup.log: the first start) - please attach them to a bug report
 ```
 
-**Uninstalling the app deletes this folder too** - back up your saves first (BACK > Settings > Saves > Export).
+**Uninstalling the app deletes this folder too** - back up your saves first (BACK > Import / Export > Saves > Export).
 
 ## Troubleshooting
 
@@ -133,7 +144,7 @@ drops now and then at the beginning and gets better the longer you play; the sha
 | "App not installed" | the app needs Android 10+ on arm64 |
 | "This is not the Zone of the Enders (USA) disc" | choose the USA image (SLUS-20148); the Japanese one goes in the second line |
 | The setup stops with "... failed" | the message names the step; `files/data/logs/setup.log` (see *Your files*) has the details - please open an issue with it |
-| Black or broken picture | try the other driver (BACK > Settings > Graphics driver), or turn FSR off |
+| Black or broken picture | try the other driver (BACK > Graphics driver), or turn FSR off |
 
 ## Building from source
 
@@ -148,7 +159,7 @@ drops now and then at the beginning and gets better the longer you play; the sha
 - Everything listed in the [PC port's credits](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled#credits-and-licences).
 - On Android also: LLVM / clang / lld (Apache-2.0 with LLVM exception), the Android NDK's sysroot and libc++
   (Apache-2.0 with LLVM exception / BSD), CPython (PSF License), libadrenotools (BSD-2-Clause). The licence texts are
-  in the APK (`assets/licenses`) and in the app (BACK > Settings > About and licences).
+  in the APK (`assets/licenses`) and in the app (BACK > About and licences).
 
 This project is licensed under the GNU General Public License v3.0 (see `LICENSE`).
 

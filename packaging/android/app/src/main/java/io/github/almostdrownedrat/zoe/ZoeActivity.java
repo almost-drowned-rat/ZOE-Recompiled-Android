@@ -1,6 +1,7 @@
 // Zone of the Enders Recompiled for Android: SDL's activity, the game in libmain.so (its main() is SDL_main).
 // Agent L, 2026-11-21 - after the Orta Recompiled Android app's OrtaActivity: the BACK menu (SideMenu), the touch
-// controls (TouchOverlay + jni/app/touchpad.c in libzoe_app.so), saves / log / boot animation / graphics driver.
+// controls (TouchOverlay + jni/app/touchpad.c in libzoe_app.so), saves / log / boot animation / subtitles / graphics
+// driver. The BACK menu as GTA 2 Android 0.9.4's (2026-12-08).
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.almostdrownedrat.zoe;
 
@@ -76,6 +77,10 @@ public class ZoeActivity extends SDLActivity {
             // seconds with gaps > 20 ms (longest 52-70 ms), not pinned 11-16 (longest 42-45 ms). dev_env.txt may
             // turn it on again (PS2HOST_ANDROID_PIN=1).
             Os.setenv("PS2HOST_ANDROID_PIN", "0", false);
+            // gamepads only through Android's own input (as PPSSPP does), not SDL's HIDAPI over USB: HIDAPI claims an
+            // Xbox 360 / PlayStation pad on USB (a Retroid Pocket's built-in controls in XInput mode are one) and SDL
+            // then skips the Android device - without the USB permission the pad gave no input (GTA 2 Android #15)
+            Os.setenv("SDL_JOYSTICK_HIDAPI", "0", false);
         } catch (ErrnoException e) {
             android.util.Log.w("ZOE", "setenv: " + e);
         }
@@ -123,6 +128,41 @@ public class ZoeActivity extends SDLActivity {
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         // no launcher in front of the game (yet): the controls are there from the start
         mOverlay.setGameRunning();
+        // the controls drawn again whenever the layout under them changes (the game's surface after a rotation or a
+        // new swapchain), and a few times while the game starts: on some phones (Xiaomi with Game Turbo, GTA 2
+        // Android #3) they worked but stayed invisible until the picture's size changed
+        mLayout.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (l != ol || t != ot || r != or || b != ob) refreshControls();   // a real change only (no layout loop)
+        });
+        if (mSurface != null)
+            mSurface.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (l != ol || t != ot || r != or || b != ob) refreshControls();
+            });
+        for (int ms : new int[] { 1000, 3000, 8000 }) mLayout.postDelayed(this::refreshControls, ms);
+    }
+
+    /** The touch controls (and the BACK menu above them) to the front and drawn again. */
+    private void refreshControls() {
+        if (mOverlay == null) return;
+        mOverlay.bringToFront();
+        if (mMenu != null) mMenu.bringToFront();
+        mOverlay.invalidate();
+    }
+
+    /** Always landscape. SDL_CreateWindow calls this through JNI; with an empty SDL_HINT_ORIENTATIONS and a resizable
+     *  window SDL asks for SCREEN_ORIENTATION_FULL_USER, which drops the manifest's landscape: a phone held upright
+     *  turned the game to portrait (GTA 2 Android #3). The rule sits here and ignores w / h / hint. */
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        Log.i(TAG, "[ORIENT] SDL asked w=" + w + " h=" + h + " resizable=" + resizable + " hint='" + hint + "' -> landscape");
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    }
+
+    /** A size change (rotation, fold, split screen): the touch controls lay out and draw again for the new size. */
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (mOverlay != null) { mOverlay.requestLayout(); mOverlay.invalidate(); }
     }
 
     @Override
@@ -134,7 +174,7 @@ public class ZoeActivity extends SDLActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) immersive();
+        if (hasFocus) { immersive(); refreshControls(); }
     }
 
     /** The display at 60 Hz where it offers it (the game's own rate - a PS2 game paces to 60): at the Odin 2's
@@ -281,7 +321,8 @@ public class ZoeActivity extends SDLActivity {
         immersive();
     }
 
-    // ---- The menu (the maintainer's fixed order for all ports): Back to the game, Controls, Settings ----------
+    // ---- The menu (as GTA 2 Android 0.9.4, maintainer 2026-12-08): Back to the game, Controls, Graphics driver,
+    // About and licences, Import / Export, Exit game
 
     private static String pct(float f) { return Math.round(f * 100) + " %"; }
 
@@ -292,52 +333,43 @@ public class ZoeActivity extends SDLActivity {
                 java.util.List<SideMenu.Item> l = new java.util.ArrayList<>();
                 l.add(new SideMenu.Item("Back to the game") { @Override void run() { mMenu.close(); } });
                 l.add(new SideMenu.Item("Controls") { @Override void run() { mMenu.push(controlsPage()); } });
-                l.add(new SideMenu.Item("Settings") { @Override void run() { mMenu.push(settingsPage()); } });
+                String drv = driverName(ZoeActivity.this);
+                l.add(new SideMenu.Item("Graphics driver: " + (drv != null ? drv : "system")) {
+                    @Override void run() { mMenu.push(driverPage()); }
+                });
+                l.add(new SideMenu.Item("About and licences") { @Override void run() { mMenu.push(aboutPage()); } });
+                l.add(new SideMenu.Item("Import / Export") { @Override void run() { mMenu.push(importExportPage()); } });
+                l.add(new SideMenu.Item("Exit game") { @Override void run() { confirmExit(); } });
                 return l;
             }
         };
     }
 
-    /** Controls: the touch buttons (automatic / always / off, move, size, hide single ones, opacity, stick, reset)
-     *  and the connected controllers. */
+    // Controls: Controllers, Edit touch controls, Reset touch layout
     private SideMenu.Page controlsPage() {
-        final String[] modes = { "Automatic", "Always", "Off" };
         return new SideMenu.Page() {
             public String title() { return "Controls"; }
             public java.util.List<SideMenu.Item> items() {
                 java.util.List<SideMenu.Item> l = new java.util.ArrayList<>();
-                l.add(new SideMenu.Item("Touch buttons") {     // Automatic = hidden while a gamepad is used
-                    @Override String value() { return modes[mOverlay.getMode()]; }
-                    @Override void step(int d) {
-                        int m = (mOverlay.getMode() + d + 3) % 3;
-                        mOverlay.setMode(m);
-                        try { nativeTouchPadEnable(m != TouchOverlay.MODE_OFF); } catch (UnsatisfiedLinkError ignored) { }
-                    }
-                });
                 l.add(new SideMenu.Item("Controllers") { @Override void run() { mMenu.push(padPage()); } });
-                l.add(new SideMenu.Item("Move and resize touch buttons") {
-                    @Override void run() { mMenu.close(); mOverlay.setEditing(true); }
-                });
-                l.add(new SideMenu.Item("Button size") {       // all buttons, 50-150 %
-                    @Override String value() { return pct(mOverlay.getScale()); }
-                    @Override void step(int d) { mOverlay.setScale(Math.max(0.5f, Math.min(1.5f, mOverlay.getScale() + 0.25f * d))); }
-                });
-                l.add(new SideMenu.Item("Hide single touch buttons") { @Override void run() { mMenu.push(hidePage()); } });
-                l.add(new SideMenu.Item("Opacity") {           // 25-100 %
-                    @Override String value() { return mOverlay.getOpacity() + " %"; }
-                    @Override void step(int d) { mOverlay.setOpacity(Math.max(25, Math.min(100, mOverlay.getOpacity() + 25 * d))); }
-                });
-                l.add(new SideMenu.Item("Stick sensitivity") {
-                    @Override String value() { return pct(mOverlay.getSensitivity()); }
-                    @Override void step(int d) { mOverlay.setSensitivity(Math.max(1f, Math.min(3f, mOverlay.getSensitivity() + 0.5f * d))); }
-                });
+                l.add(new SideMenu.Item("Edit touch controls") { @Override void run() { mMenu.push(editPage()); } });
                 l.add(new SideMenu.Item("Reset touch layout") { @Override void run() { mOverlay.resetLayout(); mMenu.refresh(); } });
                 return l;
             }
         };
     }
 
-    /** The connected controllers as Android sees them (the game merges every one into its input; no swapping). */
+    private void confirmExit() {
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Exit game")
+            .setMessage("Close Zone of the Enders? Progress since your last save is lost.")
+            .setPositiveButton("Exit", (dlg, w) -> { Log.i(TAG, "[MENU] exit game"); finishAndRemoveTask(); System.exit(0); })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Controllers: the connected pads as Android sees them (the game merges every one into its input; no swapping),
+     *  then the touch controls' two boxes (the stored mode stays the same: MODE_AUTO = shown + hidden while a
+     *  controller is used). */
     private SideMenu.Page padPage() {
         return new SideMenu.Page() {
             public String title() { return "Controllers"; }
@@ -353,9 +385,79 @@ public class ZoeActivity extends SDLActivity {
                     n++;
                 }
                 if (n == 0) l.add(new SideMenu.Item("No controller connected"));
-                if (mOverlay.getMode() != TouchOverlay.MODE_OFF)
+                if (mOverlay.getMode() != TouchOverlay.MODE_OFF) {
                     l.add(new SideMenu.Item("ZOE touch controls  (touch"
                         + (mOverlay.getVisibility() == View.VISIBLE ? ")" : ", hidden while a controller is used)")));
+                    l.add(new SideMenu.Check("Hide them while a controller is used") {
+                        @Override boolean get() { return mOverlay.getMode() == TouchOverlay.MODE_AUTO; }
+                        @Override void set(boolean on) { mOverlay.setMode(on ? TouchOverlay.MODE_AUTO : TouchOverlay.MODE_ALWAYS); mMenu.refresh(); }
+                    });
+                }
+                l.add(new SideMenu.Check("Touch controls") {
+                    @Override boolean get() { return mOverlay.getMode() != TouchOverlay.MODE_OFF; }
+                    @Override void set(boolean on) {
+                        mOverlay.setMode(on ? TouchOverlay.MODE_AUTO : TouchOverlay.MODE_OFF);
+                        try { nativeTouchPadEnable(on); } catch (UnsatisfiedLinkError ignored) { }
+                        mMenu.refresh();                         // the lines above it come and go
+                    }
+                });
+                return l;
+            }
+        };
+    }
+
+    /** Edit touch controls: Button size (editor + all), opacity, single buttons, the left stick and its sensitivity. */
+    private SideMenu.Page editPage() {
+        return new SideMenu.Page() {
+            public String title() { return "Edit touch controls"; }
+            public java.util.List<SideMenu.Item> items() {
+                java.util.List<SideMenu.Item> l = new java.util.ArrayList<>();
+                l.add(new SideMenu.Item("Button size") { @Override void run() { mMenu.push(sizePage()); } });
+                l.add(new SideMenu.Item("Opacity") {           // 10-100 % in steps of 10
+                    @Override String value() { return mOverlay.getOpacity() + " %"; }
+                    @Override void step(int d) {
+                        int o = Math.round((mOverlay.getOpacity() + 10 * d) / 10f) * 10;   // an old 25 / 75 snaps to the grid
+                        mOverlay.setOpacity(Math.max(10, Math.min(100, o)));
+                    }
+                });
+                l.add(new SideMenu.Item("Show or hide single buttons") { @Override void run() { mMenu.push(hidePage()); } });
+                l.add(new SideMenu.Item("Stick position") {    // the left stick: Floating = centres where the thumb lands
+                    @Override String value() { return mOverlay.getFixedStick() ? "Fixed" : "Floating"; }
+                    @Override void step(int d) { mOverlay.setFixedStick(!mOverlay.getFixedStick()); }
+                });
+                l.add(new SideMenu.Item("Stick sensitivity") {
+                    @Override String value() { return pct(mOverlay.getSensitivity()); }
+                    @Override void step(int d) {                // 100-300 % in steps of 25
+                        float v = Math.round((mOverlay.getSensitivity() + 0.25f * d) * 4f) / 4f;
+                        mOverlay.setSensitivity(Math.max(1f, Math.min(3f, v)));
+                    }
+                });
+                return l;
+            }
+        };
+    }
+
+    /** Button size: first the editor for single buttons (with its grid), then all buttons at once. */
+    private SideMenu.Page sizePage() {
+        return new SideMenu.Page() {
+            public String title() { return "Button size"; }
+            public java.util.List<SideMenu.Item> items() {
+                java.util.List<SideMenu.Item> l = new java.util.ArrayList<>();
+                l.add(new SideMenu.Item("Move and resize single buttons") {
+                    @Override void run() { mMenu.close(); mOverlay.setEditing(true); }
+                });
+                l.add(new SideMenu.Check("Snap to grid") {     // like PPSSPP's Snap, for even layouts
+                    @Override boolean get() { return mOverlay.getSnap(); }
+                    @Override void set(boolean on) { mOverlay.setSnap(on); }
+                });
+                l.add(new SideMenu.Item("Grid size") {         // 8-64 dp in steps of 4
+                    @Override String value() { return mOverlay.getGrid() + " dp"; }
+                    @Override void step(int d) { mOverlay.setGrid(mOverlay.getGrid() + TouchOverlay.GRID_STEP * d); }
+                });
+                l.add(new SideMenu.Item("Size of all buttons") {   // 50-150 %, on top of each button's own size
+                    @Override String value() { return pct(mOverlay.getScale()); }
+                    @Override void step(int d) { mOverlay.setScale(Math.max(0.5f, Math.min(1.5f, mOverlay.getScale() + 0.25f * d))); }
+                });
                 return l;
             }
         };
@@ -363,14 +465,14 @@ public class ZoeActivity extends SDLActivity {
 
     private SideMenu.Page hidePage() {
         return new SideMenu.Page() {
-            public String title() { return "Hide single touch buttons"; }
+            public String title() { return "Show or hide single buttons"; }   // ticked = shown
             public java.util.List<SideMenu.Item> items() {
                 java.util.List<SideMenu.Item> l = new java.util.ArrayList<>();
                 for (int i = 0; i < TouchOverlay.N; i++) {
                     final int b = i;
-                    l.add(new SideMenu.Item(TouchOverlay.NAMES[b]) {
-                        @Override String value() { return mOverlay.isHidden(b) ? "hidden" : "shown"; }
-                        @Override void step(int d) { mOverlay.setHidden(b, !mOverlay.isHidden(b)); }
+                    l.add(new SideMenu.Check(TouchOverlay.NAMES[b]) {
+                        @Override boolean get() { return !mOverlay.isHidden(b); }
+                        @Override void set(boolean on) { mOverlay.setHidden(b, !on); }
                     });
                 }
                 return l;
@@ -378,10 +480,11 @@ public class ZoeActivity extends SDLActivity {
         };
     }
 
-    /** Settings: Saves, Export log, Boot animation, Graphics driver, About and licences. */
-    private SideMenu.Page settingsPage() {
+    /** Import / Export: everything that comes in or goes out as a file - Saves, Export log, Boot animation,
+     *  Subtitles. */
+    private SideMenu.Page importExportPage() {
         return new SideMenu.Page() {
-            public String title() { return "Settings"; }
+            public String title() { return "Import / Export"; }
             public java.util.List<SideMenu.Item> items() {
                 java.util.List<SideMenu.Item> l = new java.util.ArrayList<>();
                 l.add(new SideMenu.Item("Saves") { @Override void run() { mMenu.push(savesPage()); } });
@@ -389,14 +492,74 @@ public class ZoeActivity extends SDLActivity {
                 l.add(new SideMenu.Item("Boot animation: " + (bootVideo(ZoeActivity.this).exists() ? "boot.mpg" : "none")) {
                     @Override void run() { mMenu.push(bootPage()); }
                 });
-                String drv = driverName(ZoeActivity.this);
-                l.add(new SideMenu.Item("Graphics driver: " + (drv != null ? drv : "system")) {
-                    @Override void run() { mMenu.push(driverPage()); }
+                l.add(new SideMenu.Item("Subtitles: " + (subsFile().isFile() ? "installed" : "none")) {
+                    @Override void run() { mMenu.push(subtitlesPage()); }
                 });
-                l.add(new SideMenu.Item("About and licences") { @Override void run() { mMenu.push(aboutPage()); } });
                 return l;
             }
         };
+    }
+
+    // ---- Subtitles: Import / Export > Subtitles - ZOE-subtitles.pak (the release's extra file: the subtitle
+    // translations, needed for VOICES Japanese) into game/, where the setup puts it too (as GTA 2's Translations: an
+    // update that only changes the app shows no setup, so the pak needs a way in without it)
+
+    private File subsFile() { return new File(new File(userDir(this), "game"), "ZOE-subtitles.pak"); }
+
+    private SideMenu.Page subtitlesPage() {
+        return new SideMenu.Page() {
+            public String title() { return "Subtitles"; }
+            public java.util.List<SideMenu.Item> items() {
+                java.util.List<SideMenu.Item> l = new java.util.ArrayList<>();
+                l.add(new SideMenu.Item("Import subtitles (.pak)...") { @Override void run() { mMenu.close(); pickOpen(PICK_SUBS); } });
+                File t = subsFile();
+                l.add(new SideMenu.Item(t.isFile() ? "Installed: ZOE-subtitles.pak  - " + ((t.length() + 1023) >> 10) + " KB"
+                                                   : "Not installed"));
+                l.add(new SideMenu.Item("(ZOE-subtitles.pak from the release page: the subtitle translations, needed for "
+                                        + "the Japanese voices)"));
+                return l;
+            }
+        };
+    }
+
+    /** Copies the pak next to the old one and swaps it in only when it is a subtitle pack and complete. */
+    private void importSubtitles(final android.net.Uri u) {
+        final File dst = subsFile(), tmp = new File(dst.getPath() + ".part");
+        new Thread(() -> {
+            String err = "";
+            dst.getParentFile().mkdirs();
+            try (InputStream in = getContentResolver().openInputStream(u);
+                 OutputStream out = new FileOutputStream(tmp)) {
+                if (in == null) throw new IOException("no data");
+                byte[] b = new byte[1 << 16];
+                int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+            } catch (IOException e) {
+                err = "The file could not be copied (" + e.getMessage() + ").";
+            }
+            if (err.isEmpty()) {                       // the pack's magic, as the game checks it (dub.cpp)
+                byte[] m = new byte[8];
+                try (InputStream in = new java.io.FileInputStream(tmp)) {
+                    if (in.read(m) != 8 || !new String(m, 0, 7, java.nio.charset.StandardCharsets.US_ASCII).equals("ZOESUBS") || m[7] != 1)
+                        err = "That is not ZOE-subtitles.pak.";
+                } catch (IOException e) {
+                    err = "The file could not be read (" + e.getMessage() + ").";
+                }
+            }
+            if (err.isEmpty() && !tmp.renameTo(dst)) err = "The file could not be stored (storage).";
+            if (!err.isEmpty()) tmp.delete();
+            Log.i(TAG, "[SUBS] import: " + (err.isEmpty() ? "ok, " + dst.length() + " bytes" : err));
+            final String e2 = err;
+            runOnUiThread(() -> {
+                if (!e2.isEmpty()) { message("Subtitles", e2); return; }
+                new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Subtitles")
+                    .setMessage("The subtitles are installed. The game uses them after a restart.")
+                    .setPositiveButton("Restart now", (dlg, w) -> { restartApp(); System.exit(0); })
+                    .setNegativeButton("Later", null)
+                    .show();
+            });
+        }, "subs-import").start();
     }
 
     /** About and licences: assets/licenses/README.txt line by line, when the build has one. */
@@ -423,7 +586,7 @@ public class ZoeActivity extends SDLActivity {
     }
 
     private static final int PICK_DRIVER = 4711, PICK_BOOT = 4712, PICK_SAVE_EXPORT = 4713, PICK_SAVE_IMPORT = 4714,
-                             PICK_LOG_EXPORT = 4715;
+                             PICK_LOG_EXPORT = 4715, PICK_SUBS = 4716;
     private static final android.net.Uri DOWNLOADS =
         android.net.Uri.parse("content://com.android.providers.downloads.documents/root/downloads");
 
@@ -446,7 +609,7 @@ public class ZoeActivity extends SDLActivity {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
-        if (request < PICK_DRIVER || request > PICK_LOG_EXPORT) {     // SDL's own file dialog
+        if (request < PICK_DRIVER || request > PICK_SUBS) {     // SDL's own file dialog
             super.onActivityResult(request, result, data);
             return;
         }
@@ -454,6 +617,7 @@ public class ZoeActivity extends SDLActivity {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         android.net.Uri u = data.getData();
         switch (request) {
+            case PICK_SUBS: importSubtitles(u); break;
             case PICK_BOOT: {
                 String err = importBootVideo(u);
                 message("Boot animation", err.isEmpty() ? "boot.mpg is stored (media/boot.mpg). The game plays it at "
@@ -577,10 +741,10 @@ public class ZoeActivity extends SDLActivity {
             public String title() { return "Saves"; }
             public java.util.List<SideMenu.Item> items() {
                 java.util.List<SideMenu.Item> l = new java.util.ArrayList<>();
-                l.add(new SideMenu.Item("Import saves") { @Override void run() { mMenu.close(); pickOpen(PICK_SAVE_IMPORT); } });
-                l.add(new SideMenu.Item("Export save") {
+                l.add(new SideMenu.Item("Export saves (zip)...") {
                     @Override void run() { mMenu.close(); pickCreate(PICK_SAVE_EXPORT, "application/zip", "ZOE-memcard-" + stamp() + ".zip"); }
                 });
+                l.add(new SideMenu.Item("Import saves (zip)...") { @Override void run() { mMenu.close(); pickOpen(PICK_SAVE_IMPORT); } });
                 l.add(new SideMenu.Item("(uninstalling the app deletes its saves - export them first)"));
                 l.add(new SideMenu.Item("(an import restarts the game; the old memory card goes to memcard_backup/)"));
                 return l;
