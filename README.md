@@ -23,7 +23,8 @@ own controls or touch buttons.
 
 **v0.6.0** - based on
 [Zone of the Enders Recompiled v0.8.8](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.8.8)
-(the Japanese opening with the Japanese voices, antialiasing FXAA / SMAA, sharpening). The BACK menu as in the newest
+(the Japanese opening with the Japanese voices, antialiasing FXAA / SMAA, sharpening). The Japanese voices can
+now be chosen on Android too (VOICES in RECOMP OPTIONS > LANGUAGE). The BACK menu as in the newest
 Android ports: Import / Export with a subtitle import, Exit game, snap to grid and a fixed stick for the touch
 buttons. The game is built again once after the update.
 
