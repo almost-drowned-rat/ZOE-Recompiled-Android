@@ -19,7 +19,6 @@
 <p align="center">
   <a href="#highlights">Highlights</a> ·
   <a href="#play-in-three-steps">Play in three steps</a> ·
-  <a href="#how-it-works">How it works</a> ·
   <a href="#status">Download</a> ·
   <a href="#requirements">Requirements</a> ·
   <a href="#features-in-detail">Features</a> ·
@@ -63,34 +62,6 @@ own controls or touch buttons.
 1. **Download** [`ZOE-Recompiled-Android.apk`](https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest/download/ZOE-Recompiled-Android.apk) from the [latest release](https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest) and install it.
 2. **Start the app and pick your disc image** - *Zone of the Enders* (USA, SLUS-20148) as `.iso` or `.chd` (and, if you like, the Japanese disc, the subtitle pack and a graphics driver).
 3. **Tap Install and wait once** - about 12 minutes on a Snapdragon 8 Gen 2 - then tap **Play**. Every later start goes straight into the game.
-
-## How it works
-
-```mermaid
-flowchart LR
-    A["Your disc image<br/>(USA, .iso or .chd)"] --> B["Translate to C++<br/>program, vector units,<br/>sound processor"]
-    B --> C["Compile<br/>for arm64<br/>on your device"]
-    C --> D["Unpack the disc<br/>into the app's folder"]
-    D --> E["Native ZOE<br/>Vulkan"]
-```
-
-The app carries no game code: the game is translated, compiled and unpacked on your device, from your own disc.
-Step by step:
-
-1. Install the app and start it. The setup screen opens.
-2. **Browse...** your disc image - and, if you like, the Japanese disc and the subtitle pack.
-3. **Graphics driver (change...)**: keep the *system driver*, or choose *Turnip driver from a file* and pick the
-   `.adpkg.zip`. You can change it any time later in the BACK menu.
-4. **Install.** The game's code is translated and compiled on the device, then your discs are unpacked into the app's
-   folder - **once**, about 12 minutes on a Snapdragon 8 Gen 2 (and once more after an app update). Keep the app
-   open; the screen stays on. **Quit** asks first, then stops cleanly.
-5. **Play.** Every later start goes straight into the game. After an app update the setup comes back once and
-   builds the game again from the files you chose (one tap).
-
-Your disc images are only read, never changed or deleted.
-
-**Frame rate at first:** every new effect, scene or menu needs its shaders built once on the device. The frame rate
-drops now and then at the beginning and gets better the longer you play; the shaders are kept for the next time.
 
 ---
 
