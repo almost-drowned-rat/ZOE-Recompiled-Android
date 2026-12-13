@@ -58,12 +58,13 @@
   "settings": [
     {
       "id": "display_mode", "label": "Display mode",
-      "help": "Fullscreen gives the game the screen to itself, borderless lets you switch apps quickly, windowed remembers its size and place. Alt+Enter switches in the game.",
+      "help": "Windowed remembers its size and place, borderless lets you switch apps quickly, fullscreen gives the game the screen to itself. Alt+Enter switches in the game.",
       "choices": [
-        { "label": "Fullscreen", "set": { "fullscreen": "on", "fullscreen_mode": "fullscreen" } },
+        { "label": "Windowed", "set": { "fullscreen": "off" } },
         { "label": "Borderless", "set": { "fullscreen": "on", "fullscreen_mode": "borderless" } },
-        { "label": "Windowed", "set": { "fullscreen": "off" } }
-      ]
+        { "label": "Fullscreen", "set": { "fullscreen": "on", "fullscreen_mode": "fullscreen" } }
+      ],
+      "defaults": { "fullscreen": "off" }
     },
     {
       "id": "aspect", "label": "Aspect ratio",
@@ -72,7 +73,8 @@
         { "label": "4:3", "set": { "aspect": "4:3" } },
         { "label": "16:9", "set": { "aspect": "16:9" } },
         { "label": "16:10", "set": { "aspect": "16:10" } },
-        { "label": "21:9", "set": { "aspect": "21:9" } }
+        { "label": "21:9", "set": { "aspect": "21:9" } },
+        { "label": "32:9", "set": { "aspect": "32:9" } }
       ],
       "defaults": { "aspect": "4:3" }
     },
@@ -105,7 +107,8 @@
       "choices": [
         { "label": "On", "set": { "vsync": "on" } },
         { "label": "Off", "set": { "vsync": "off" } }
-      ]
+      ],
+      "defaults": { "vsync": "on" }
     },
     {
       "id": "antialiasing", "label": "Antialiasing",
@@ -159,16 +162,6 @@
         { "label": "Fast", "set": { "texture_filtering": "fast" } }
       ],
       "defaults": { "texture_filtering": "auto" }
-    },
-    {
-      "id": "gpu_blending", "label": "GPU blending", "advanced": true,
-      "help": "Compatible if the picture stays black or wrong, Fast the quickest, Auto picks by driver.",
-      "choices": [
-        { "label": "Auto", "set": { "gpu_blending": "auto" } },
-        { "label": "Fast", "set": { "gpu_blending": "fast" } },
-        { "label": "Compatible", "set": { "gpu_blending": "compatible" } }
-      ],
-      "defaults": { "gpu_blending": "auto" }
     }
   ],
   "actions": [
