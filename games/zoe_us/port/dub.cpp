@@ -1234,6 +1234,14 @@ void DescriptionsInSpanish() {
 
 // The subtitle pack (for the language list and the Japanese font: overrides.cpp).
 bool DubSubtitlePack() { return Pack().loaded; }
+
+// A Japanese disc for the dub (overrides.cpp's DUB row): the launcher's second line ("disc_ja"), or the disc already
+// unpacked into game/disc_ja - Android's setup unpacks it there and writes no setting (L 2026-12-08).
+bool DubJapaneseDiscThere() {
+    if (!ps2host::Setting("disc_ja").empty()) return true;
+    std::error_code ec;
+    return std::filesystem::exists(ps2platform::RootDir() / "game" / "disc_ja" / "SLPM_650.19", ec);
+}
 const std::vector<unsigned char>& DubSubtitleFont() { return Pack().font; }
 
 // The Japanese line a subtitle's text stands for ("#J" + its hash), UTF-8; "" when it is no such marker.

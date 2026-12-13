@@ -34,6 +34,7 @@ void DubSampleScene();              // dub.cpp: SUBTITLE TIMING's scene, sampled
 std::string DubJapaneseLine(const std::string& text);   // dub.cpp: the Japanese line a "#J" subtitle stands for
 void DescriptionsInSpanish();       // dub.cpp: SPANISH's descriptions in the executable's tables
 bool DubSubtitlePack();             // dub.cpp: the subtitle pack (ZOE-subtitles.pak) is there
+bool DubJapaneseDiscThere();        // dub.cpp: a Japanese disc set in the launcher, or unpacked into game/disc_ja
 const std::vector<unsigned char>& DubSubtitleFont();    // ...its Noto Sans JP
 void F_00450C40(lifted::Context& c);
 void F_00450F58(lifted::Context& c);
@@ -436,7 +437,8 @@ void MenuLabel(lifted::Context& c) {
 // virtual row (the game on EXIT's row, our flag set). RECOMP OPTIONS opens our pages in the same screen: the game's
 // rows hidden, ours drawn by the engine (SetGameTexts: Liberation Sans Bold in the game's colours, its letters
 // ~1.2 wider), the green frame moved to our row. Pages: the groups, POST PROCESSING / DISPLAY / PERFORMANCE (FRAME RATE until 2026-11-22) /
-// RENDERING (TEXTURE FILTERING, SHADER COMPILE, SHADER NOTICE; SHADERS until 2026-11-23, the maintainer: POST PROCESSING less full)
+// OPTION-P (BUTTON ICONS, TEXTURE FILTERING, SHADER COMPILE, SHADER NOTICE, TEXTURES, CORE HINTS; RENDERING until
+// 2026-12-13, SHADERS until 2026-11-23)
 // / LANGUAGE (SUBTITLES CUTSCENES, SUBTITLES GAMEPLAY - the captions moved here -, VOICES with the Japanese disc,
 // SUBTITLE LANGUAGE). Up / down choose, left / right change, circle confirms, cross goes back, triangle sets the
 // line back to its default; leaving with a start-only line changed asks RESTART NEEDED.
@@ -491,7 +493,8 @@ namespace {
 
 // ---- Our pages. A line: a group (opens its page), an engine setting (PcSettings' index), a caption bit of the
 // configuration word, EXIT, or RESTART NEEDED's two.
-enum Page { kNoPage = -1, kTopPage, kPostPage, kDisplayPage, kRatePage, kShaderPage, kLanguagePage, kRestartPage };
+// (kOptionPPage: OPTION-P, was RENDERING - the maintainer 2026-12-10 for all Option P ports, ZOE's 2026-12-13.)
+enum Page { kNoPage = -1, kTopPage, kPostPage, kDisplayPage, kRatePage, kOptionPPage, kLanguagePage, kRestartPage };
 enum LineKind { kGroup, kSetting, kCaption, kExitLine, kRestartNow, kRestartLater, kButtonMapping };
 struct Line {
     LineKind kind;
@@ -518,25 +521,30 @@ const char* PageName(int page) {
         case kPostPage: return "POST PROCESSING";
         case kDisplayPage: return "DISPLAY";
         case kRatePage: return "PERFORMANCE";
-        case kShaderPage: return "RENDERING";
+        case kOptionPPage: return "OPTION-P";
         case kLanguagePage: return "LANGUAGE";
         case kRestartPage: return "RESTART NEEDED";
         default: return "";
     }
 }
 
-// The engine's lines for a page (by its panel page or, for DISPLAY and RENDERING, by name). TEXTURE FILTERING is on our
-// RENDERING page, beside the shader lines, as on the engine panel's RENDERING page (the maintainer 2026-11-23).
+// The engine's lines for a page, as the engine's RECOMP OPTIONS sorts them (recomp_options.cpp PageOfSetting): OPTION-P
+// the emulation's own settings - BUTTON ICONS, TEXTURE FILTERING, SHADER COMPILE, SHADER NOTICE, TEXTURES, CORE HINTS
+// (from RENDERING, gone, and PERFORMANCE; the maintainer 2026-12-10, ZOE's page 2026-12-13: the OPTION-P page and the
+// RECOMP OPTIONS menu tidied up).
+const char* const kOptionPLines[] = {"BUTTON ICONS", "TEXTURE FILTERING", "SHADER COMPILE", "SHADER NOTICE", "TEXTURES",
+                                     "CORE HINTS"};
 int PageOfSetting(const ps2host::PcSetting& s) {
-    if (s.label == "TEXTURE FILTERING") return kShaderPage;
+    for (const char* name : kOptionPLines)
+        if (s.label == name) return kOptionPPage;
     if (s.page == "POST PROCESSING") return kPostPage;
     if (s.page == "PERFORMANCE") return kRatePage;
     if (s.label == "DISPLAY MODE" || s.label == "RENDER RESOLUTION" || s.label == "ASPECT RATIO" ||
-        s.label == "STRETCH CUTSCENES" || s.label == "FIELD OF VIEW")
+        s.label == "STRETCH CUTSCENES" || s.label == "CUTSCENE ASPECT RATIO" || s.label == "CUTSCENE ENHANCEMENT" ||
+        s.label == "FIELD OF VIEW")
         return kDisplayPage;
-    if (s.label == "SHADER COMPILE" || s.label == "SHADER NOTICE") return kShaderPage;
     if (s.label == "LANGUAGE" || s.label == "DUB") return kLanguagePage;
-    return kTopPage;                    // TEXTURES (with a pack)
+    return kTopPage;
 }
 
 std::vector<Line> PageLines(int page) {
@@ -555,18 +563,21 @@ std::vector<Line> PageLines(int page) {
         lines.push_back({kSetting, label, i, s.value, row ? s.values : std::vector<std::string>{}});
     };
     if (page == kTopPage) {
-        // DISPLAY first, then POST PROCESSING (the maintainer 2026-11-20).
-        for (int group : {kDisplayPage, kPostPage, kRatePage, kShaderPage}) {
+        // The maintainer's order (2026-12-13): DISPLAY, POST PROCESSING, PERFORMANCE, BUTTON MAPPING, LANGUAGE,
+        // OPTION-P (was DISPLAY first, then POST PROCESSING, 2026-11-20).
+        const auto group = [&](int g) {
             bool any = false;
-            for (const auto& s : settings) any = any || PageOfSetting(s) == group;
-            if (any) lines.push_back({kGroup, PageName(group), group, "", {}});
-        }
+            for (const auto& s : settings) any = any || PageOfSetting(s) == g;
+            if (any) lines.push_back({kGroup, PageName(g), g, "", {}});
+        };
+        for (int g : {kDisplayPage, kPostPage, kRatePage}) group(g);
         for (int i = 0; i < int(settings.size()); ++i)
             if (PageOfSetting(settings[std::size_t(i)]) == kTopPage) setting(i);
-        lines.push_back({kGroup, PageName(kLanguagePage), kLanguagePage, "", {}});
         // BUTTON MAPPING (the maintainer 2026-11-21): the engine's page (device, RESET TO DEFAULT, each input) -
         // a player's only way to it now that the F9 panel is internal.
         lines.push_back({kButtonMapping, "BUTTON MAPPING", 0, "", {}});
+        lines.push_back({kGroup, PageName(kLanguagePage), kLanguagePage, "", {}});
+        group(kOptionPPage);
     } else if (page == kLanguagePage) {
         const u32 config = Read32(kConfigWord);
         lines.push_back({kCaption, "SUBTITLES CUTSCENES", 1, (config & 2u) ? "ON" : "OFF", {"ON", "OFF"}});
@@ -579,6 +590,10 @@ std::vector<Line> PageLines(int page) {
         lines.push_back({kRestartNow, "RESTART NOW", 0, "", {}});
         lines.push_back({kRestartLater, "LATER", 0, "", {}});
         return lines;
+    } else if (page == kOptionPPage) {
+        for (const char* name : kOptionPLines)          // in the engine's order
+            for (int i = 0; i < int(settings.size()); ++i)
+                if (settings[std::size_t(i)].label == name) setting(i);
     } else {
         for (int i = 0; i < int(settings.size()); ++i)
             if (PageOfSetting(settings[std::size_t(i)]) == page) setting(i);
@@ -1435,13 +1450,30 @@ void OptionsCursor(lifted::Context& c) {
         c.r[2] = 0;
         return;
     }
-    if (g_recomp_row && wait == 0 && held == kHeldUp) g_recomp_row = false;     // up from it: the game's move
+    // Up from it: our move to SOUND, not the game's - 0x00422FF0 reads the pad's own held word only, so with the left
+    // stick (counted in `held`) it stayed on EXIT's row and the next frame went back to RECOMP OPTIONS: the cursor
+    // "stuck on RECOMP OPTIONS" pressing up (a player's report 2026-12-13).
+    if (g_recomp_row && wait == 0 && held == kHeldUp) {
+        g_recomp_row = false;
+        Write32(state + kOptionsRow, kSoundRow);
+        Write32(state + kOptionsWait, 10);
+        Write32(state + 0x9F8u, 1);                 // its frame built again
+        GameSound(c, 0x39);
+        c.r[2] = 0;
+        return;
+    }
     if (g_recomp_row) {                             // left / right: nothing on our line; the wait counted down
         if (held == kHeldLeft || held == kHeldRight) {
             c.r[2] = 0;
             return;
         }
         F_00422FF0(c);
+        // (a move the game made itself as its wait ran out - its own held up / down -: our row left with it)
+        const u32 moved = Read32(state + kOptionsRow);
+        if (moved != row) {                         // up: SOUND; down (wrapped to VIBRATION): EXIT, the next row
+            g_recomp_row = false;
+            Write32(state + kOptionsRow, moved == 4 ? u32(kSoundRow) : u32(kExitRow));
+        }
         return;
     }
     F_00422FF0(c);
@@ -1845,7 +1877,8 @@ void RegisterGameOverrides() {
     // DUB under LANGUAGE (M9, the maintainer 2026-11-20): only with the player's Japanese disc set in the launcher
     // (its second line, "disc_ja"); dub.cpp serves its voices at the next start.
     // The maintainer 2026-11-21: the Japanese voices need the subtitle pack too (its downloads show the demand).
-    ps2host::SetDubs({"en", "ja"}, [] { return !ps2host::Setting("disc_ja").empty() && DubSubtitlePack(); });
+    // (Or the disc unpacked into game/disc_ja, as Android's setup leaves it: DubJapaneseDiscThere.)
+    ps2host::SetDubs({"en", "ja"}, [] { return DubJapaneseDiscThere() && DubSubtitlePack(); });
 
     // ASPECT RATIO 16:9 / 16:10 / 21:9 and FIELD OF VIEW (M7 step 5): the cameras' projection (CameraMatrix,
     // CameraView), 3D play wide and 4:3 screens between bars (ShowsWide).
@@ -1853,6 +1886,9 @@ void RegisterGameOverrides() {
     ps2host::Override(0x00450F58u, CameraView, "a camera's matrices built again when the setting changed");
     ps2host::Override(0x004597F0u, Object3d, "3D drawn: the picture is the wide one");
     ps2host::SetWidescreen(ShowsWide);
+    // CUTSCENE ENHANCEMENT (the maintainer 2026-12-13: "enhanced cutscenes" for ZOE too, as God of War II - its movies'
+    // stair-stepped edges smoothed, movie_smooth.cpp): OFF by default, the engine's (the maintainer 2026-12-13 later:
+    // of the options only V-SYNC is on by default, CUTSCENE ENHANCEMENT off too).
     // SELECT: EXIT GAME / EXIT TO MENU (issue 3; ZOE leaves Select unused - his FAQ and a scripted fight with and
     // without it, the same pictures). The internal "select" setting "stock" gives it back to the game.
     ps2host::EnableSelectMenu(true);
