@@ -19,7 +19,6 @@
 <p align="center">
   <a href="#highlights">Highlights</a> ·
   <a href="#play-in-three-steps">Play in three steps</a> ·
-  <a href="#how-it-works">How it works</a> ·
   <a href="#what-you-need">What you need</a> ·
   <a href="#features">Features</a> ·
   <a href="#known-issues">Known issues</a> ·
@@ -59,20 +58,6 @@ and the Japanese voices with subtitles in English, French, German, Italian, Span
 1. **Download** `zoe_launcher.exe` (Windows) or `ZOE-x86_64.AppImage` (Linux) from the [latest release](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest) into a folder you can write to (or the [Android app](https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest)).
 2. **Start it and pick your disc image** - *Zone of the Enders* (USA, SLUS-20148) as ISO or CHD (and, if you like, the Japanese disc and the subtitle pack).
 3. **Press Go and wait about 10 minutes once** while your game is translated and compiled - then play. Every later start goes straight in.
-
-## How it works
-
-```mermaid
-flowchart LR
-    A["Your disc image<br/>(USA, ISO or CHD)"] --> B["Translate to C++<br/>program, vector units,<br/>sound processor"]
-    B --> C["Compile<br/>for your PC"]
-    C --> D["Unpack the disc<br/>into game/"]
-    D --> E["Native ZOE<br/>Vulkan + SDL3"]
-```
-
-The game's program, the PS2's vector unit programs and the sound processor's modules are translated ahead of time;
-the translation of the program is checked against an interpreter of the PS2's processor. All of it runs on your own
-PC from your own disc image, so the download carries no game code.
 
 ---
 
