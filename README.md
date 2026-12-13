@@ -12,7 +12,7 @@
   <a href="https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/almost-drowned-rat/ZOE-Recompiled-Android?label=release"></a>
   <a href="https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest"><img alt="PC" src="https://img.shields.io/github/v/release/almost-drowned-rat/ZoneOfTheEnders-Recompiled?label=pc"></a>
   <img alt="Android 10+ arm64" src="https://img.shields.io/badge/platform-Android%2010%2B%20arm64-informational">
-  <img alt="Vulkan 1.3" src="https://img.shields.io/badge/renderer-Vulkan%201.3-red">
+  <img alt="Vulkan 1.1+" src="https://img.shields.io/badge/renderer-Vulkan%201.1%2B-red">
   <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-green"></a>
 </p>
 
@@ -67,12 +67,10 @@ own controls or touch buttons.
 
 ## Status
 
-**v0.6.0** - based on
-[Zone of the Enders Recompiled v0.8.8](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.8.8)
-(the Japanese opening with the Japanese voices, antialiasing FXAA / SMAA, sharpening). The Japanese voices can
-now be chosen on Android too (VOICES in RECOMP OPTIONS > LANGUAGE). The BACK menu as in the newest Android ports:
-Import / Export with a subtitle import, Exit game, snap to grid and a fixed stick for the touch buttons. The game is
-built again once after the update.
+**v0.7.0** - based on
+[Zone of the Enders Recompiled v0.8.9](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.8.9)
+(RECOMP OPTIONS tidied up with a new OPTION-P page, CUTSCENE ENHANCEMENT, TEXTURE FILTERING Fast by default, CORE
+HINTS Auto, Vulkan 1.1 / 1.2 drivers, God of War II's engine work). The game is built again once after the update.
 
 **v0.5.1** - smoother boss fights: the game's busy threads are no longer tied to fixed processor cores (on an Odin 2
 about half the stutters of v0.5.0). The game is **not** built again: v0.5.1 starts straight into the game after the
@@ -101,13 +99,13 @@ Updates install over the previous version and keep your saves. To get them autom
 | | Android |
 |---|---|
 | System | Android 10+, arm64 |
-| Graphics | Vulkan 1.3 (on Snapdragon a Turnip driver is recommended) |
+| Graphics | Vulkan 1.3, or 1.1 / 1.2 with dynamic rendering and extended dynamic state (on Snapdragon a Turnip driver is recommended) |
 | Game | your *Zone of the Enders* (USA, SLUS-20148) disc image, `.iso` or `.chd` |
 | Storage | about 8 GB during the first start, about 4 GB after it |
 | First start | about 12 minutes on a Snapdragon 8 Gen 2, once |
 
 - Android 10 or newer, **arm64** (64-bit ARM)
-- A GPU with a **Vulkan 1.3** driver. On Snapdragon (Adreno) a **Turnip** driver package (`.adpkg.zip`) is
+- A GPU with a **Vulkan 1.3** driver (or 1.1 / 1.2 with dynamic rendering and extended dynamic state). On Snapdragon (Adreno) a **Turnip** driver package (`.adpkg.zip`) is
   recommended - tested with **purple-turnip T30**
   ([`turnip_mrpurple_T30-toasted.adpkg.zip`](https://github.com/MrPurple666/purple-turnip/releases/tag/vturnip_mrpurple_T30-toasted.adpkg),
   Mesa Turnip 26.3.0, by MrPurple666). No driver comes with the app. With the Adreno 740's own driver, FSR upscaling
