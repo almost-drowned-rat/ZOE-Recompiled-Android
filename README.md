@@ -61,12 +61,12 @@ and the Japanese voices with subtitles in English, French, German, Italian, Span
 
 ---
 
-## The first port of ps2recomp-option-p
+## The first port of Option-P
 
-This port is first and foremost the first game of **ps2recomp-option-p**, my fork of the ps2-port-engine toolkit
-([ps2recomp-option-p](https://github.com/almost-drowned-rat/ps2recomp-option-p)).
+This port is first and foremost the first game of **Option-P** (formerly ps2recomp-option-p), my fork of the
+ps2-port-engine toolkit ([Option-P](https://github.com/almost-drowned-rat/Option-P)).
 
-**What option P does differently:** the game's program is translated to C++ and the translation is *checked* -
+**What Option-P does differently:** the game's program is translated to C++ and the translation is *checked* -
 run side by side with an interpreter of the PS2's processor on the game's own data, or proven equal to a form that
 was. The PS2's vector unit programs and the sound processor's modules are translated ahead of time too. The
 translation and the compile run on your own PC from your own disc image, so the download carries no game code.
@@ -90,7 +90,7 @@ Both hold the game's 60 pictures a second in every scene. On a four-core machine
 results come out alike: 35-59 % less for this port.
 
 **Only a benchmark, not a competition.** I measure against ZOE-Recompiled because it is the best way to see what
-option P brings - not to rank anyone's work. Its renderer is leaner on the GPU than mine; both projects are young
+Option-P brings - not to rank anyone's work. Its renderer is leaner on the GPU than mine; both projects are young
 and will change, and these are numbers from one machine and one scene set.
 
 ---
@@ -232,14 +232,14 @@ and start it - your saves and settings stay, the old programs are removed.
 This repository holds the port's own code (`games/zoe_us/port`: the game's hooks, the RECOMP OPTIONS pages, the
 Japanese voices), its configuration and the subtitle translations (`games/zoe_us/translation`, built into the pack by
 `tools/m10/subs_translation.py`); the toolkit is
-[ps2recomp-option-p](https://github.com/almost-drowned-rat/ps2recomp-option-p) (the `engine` submodule). The release
+[Option-P](https://github.com/almost-drowned-rat/Option-P) (the `engine` submodule). The release
 is built with the toolkit's `tools/player_release.py`; the translation itself runs from your disc image. The Linux
 AppImage is the same release, made with the toolkit's `tools/linux/release_linux.sh` (its compiler bundle:
 `tools/linux/make_toolchain_bundle.sh` - LLVM, glibc 2.35, Python - so the player's first start downloads nothing).
 
 ## Credits and licences
 
-- The toolkit, ps2recomp-option-p, is my fork of [ps2-port-engine](https://github.com/danielgomesvieira2000/ps2-port-engine).
+- The toolkit, Option-P, is my fork of [ps2-port-engine](https://github.com/danielgomesvieira2000/ps2-port-engine).
 - Fonts and libraries: Liberation Sans (SIL Open Font License 1.1), SDL3 (zlib), stb_truetype and stb_image (MIT /
   public domain), pl_mpeg (MIT), miniz (MIT), xxHash (BSD-2-Clause), bcdec (MIT), minimp3 (CC0), AMD FidelityFX FSR 1
   (MIT), SMAA (MIT), libchdr (BSD-3-Clause). Their licence texts are in the toolkit's `LICENSES` folder.

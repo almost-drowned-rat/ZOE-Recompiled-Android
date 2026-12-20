@@ -11,6 +11,6 @@
   "project": "Zone of the Enders Recompiled",
   "status": "released",
   "targets": ["Windows"],
-  "toolchain": "ps2recomp-option-p",
+  "toolchain": "Option-P",
   "approach": "Static recompilation of the player's own disc on the first start, Vulkan renderer"
 }
