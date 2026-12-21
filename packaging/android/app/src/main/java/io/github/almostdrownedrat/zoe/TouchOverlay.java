@@ -83,7 +83,13 @@ public class TouchOverlay extends View {
         load();
     }
 
+    // Portrait (GTA 2 Android #18): the picture sits at the top edge, the controls in the space below it - a layout of
+    // its own (keys with a "p" in front), the sizes, opacity, stick and editor settings are shared.
+    private boolean portrait;
+    private String key(String k) { return portrait ? "p" + k : k; }
+
     private void defaults() {
+        if (portrait) { portraitDefaults(); return; }
         float[][] d = {                      // x, y (dp; negative = from the right / bottom), radius
             { -110, -70, 34 },  /* CROSS */   { -50, -130, 34 },   /* CIRCLE */
             { -170, -130, 34 }, /* SQUARE */  { -110, -190, 34 },  /* TRIANGLE */
@@ -100,13 +106,33 @@ public class TouchOverlay extends View {
         for (int i = 0; i < N; i++) { cx[i] = d[i][0]; cy[i] = d[i][1]; r[i] = d[i][2]; }
     }
 
+    /** The portrait start layout (GTA 2 Android's, the same DualShock order): everything anchored to the bottom, below
+     *  a 4:3 picture on a phone (~390 x 870 dp): the left stick and the four face buttons in the lower half, the right
+     *  stick above them, the shoulder columns at the sides further up, SELECT / START at the bottom centre. */
+    private void portraitDefaults() {
+        float[][] d = {
+            { -90, -114, 34 },  /* CROSS */   { -54, -150, 34 },   /* CIRCLE */
+            { -126, -150, 34 }, /* SQUARE */  { -90, -186, 34 },   /* TRIANGLE */
+            { 28, -400, 26 },   /* L1 */      { -28, -400, 26 },   /* R1 */
+            { 39, -30, 26 },    /* START (x from the centre) */
+            { 28, -350, 34 },   /* L2 */      { -28, -350, 34 },   /* R2 */
+            { 100, -150, 70 },  /* STICK */
+            { -39, -30, 26 },   /* SELECT (x from the centre) */
+            { 28, -445, 24 },   /* L3 */      { -28, -445, 24 },   /* R3 */
+            { 100, -330, 22 },  /* UP */      { 100, -250, 22 },   /* DOWN */
+            { 60, -290, 22 },   /* LEFT */    { 140, -290, 22 },   /* RIGHT */
+            { -90, -270, 50 },  /* RSTICK */
+        };
+        for (int i = 0; i < N; i++) { cx[i] = d[i][0]; cy[i] = d[i][1]; r[i] = d[i][2]; }
+    }
+
     private void load() {
         defaults();
         for (int i = 0; i < N; i++) {
-            cx[i] = prefs.getFloat("x" + i, cx[i]);
-            cy[i] = prefs.getFloat("y" + i, cy[i]);
-            hidden[i] = prefs.getBoolean("h" + i, hiddenByDefault(i));
-            sc[i] = prefs.getFloat("s" + i, 1f);
+            cx[i] = prefs.getFloat(key("x" + i), cx[i]);
+            cy[i] = prefs.getFloat(key("y" + i), cy[i]);
+            hidden[i] = prefs.getBoolean(key("h" + i), hiddenByDefault(i));
+            sc[i] = prefs.getFloat(key("s" + i), 1f);
         }
         gscale = prefs.getFloat("gscale", 1f);
         sens = prefs.getFloat("sens", 1f);
@@ -116,7 +142,7 @@ public class TouchOverlay extends View {
         snap = prefs.getBoolean("snap", false);
         grid = Math.max(GRID_MIN, Math.min(GRID_MAX, prefs.getInt("grid", 16)));
         {   // the layout in the log (x y radius scale hidden per button): a player's layout can become the default
-            StringBuilder sb = new StringBuilder("[TOUCH] layout gscale " + gscale + " sens " + sens + " fixed " + fixedStick);
+            StringBuilder sb = new StringBuilder("[TOUCH] " + (portrait ? "portrait" : "landscape") + " layout gscale " + gscale + " sens " + sens + " fixed " + fixedStick);
             for (int i = 0; i < N; i++)
                 sb.append(" | ").append(NAMES[i]).append(' ').append(cx[i]).append(' ').append(cy[i]).append(' ')
                   .append(r[i]).append(' ').append(sc[i]).append(hidden[i] ? " h" : "");
@@ -128,7 +154,8 @@ public class TouchOverlay extends View {
     void save() {
         SharedPreferences.Editor e = prefs.edit();
         for (int i = 0; i < N; i++) {
-            e.putFloat("x" + i, cx[i]); e.putFloat("y" + i, cy[i]); e.putBoolean("h" + i, hidden[i]); e.putFloat("s" + i, sc[i]);
+            e.putFloat(key("x" + i), cx[i]); e.putFloat(key("y" + i), cy[i]); e.putBoolean(key("h" + i), hidden[i]);
+            e.putFloat(key("s" + i), sc[i]);
         }
         e.putFloat("gscale", gscale).putFloat("sens", sens).putInt("mode", mode).putInt("opacity", opacity).putBoolean("fixedstick", fixedStick)
          .putBoolean("snap", snap).putInt("grid", grid).apply();
@@ -217,7 +244,7 @@ public class TouchOverlay extends View {
             if (editing || fixedStick) {   // fixed: its circle and a margin around it
                 float dx = x - px(STICK), dy = y - py(STICK), rr = rad(STICK) * (editing ? 1f : 1.5f);
                 if (dx * dx + dy * dy <= rr * rr) return STICK;
-            } else if (x < getWidth() * 0.4f && y > getHeight() * 0.25f) {
+            } else if (x < getWidth() * (portrait ? 0.5f : 0.4f) && y > getHeight() * (portrait ? 0.45f : 0.25f)) {
                 return STICK;
             }
         }
@@ -361,6 +388,14 @@ public class TouchOverlay extends View {
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
         super.onSizeChanged(w, h, ow, oh);
+        if (w > 0 && h > 0 && (h > w) != portrait) {   // turned (Rotation): the other orientation's own layout
+            portrait = h > w;
+            for (int i = 0; i < N; i++) owner[i] = -1;
+            dragControl = -1;
+            stickX = stickY = rstickX = rstickY = 0;
+            send();                                    // nothing stays held across the turn
+            load();
+        }
         android.util.Log.i("ZOE", "[TOUCH] controls " + ow + "x" + oh + " -> " + w + "x" + h + ", "
                            + (getVisibility() == VISIBLE ? "visible" : "hidden") + " (mode " + mode + ", pad " + padActive + ")");
         invalidate();
@@ -431,9 +466,24 @@ public class TouchOverlay extends View {
         if (editing) {
             text.setColor(Color.WHITE);
             text.setTextSize(16 * dp);
-            c.drawText("Drag a button to move it, pinch it with two fingers to resize"
-                       + (snap ? " (snaps to the grid)" : "") + " - BACK when done",
-                       getWidth() / 2f, 40 * dp, text);
+            String hint = "Drag a button to move it, pinch it with two fingers to resize"
+                          + (snap ? " (snaps to the grid)" : "") + " - BACK when done";
+            // wrapped into lines that fit (portrait: one line ran off both edges)
+            float maxW = getWidth() - 32 * dp, ty = 40 * dp;
+            StringBuilder ln = new StringBuilder();
+            for (String w : hint.split(" ")) {
+                String t = ln.length() == 0 ? w : ln + " " + w;
+                if (ln.length() > 0 && text.measureText(t) > maxW) {
+                    c.drawText(ln.toString(), getWidth() / 2f, ty, text);
+                    ty += 22 * dp;
+                    ln.setLength(0);
+                    ln.append(w);
+                } else {
+                    ln.setLength(0);
+                    ln.append(t);
+                }
+            }
+            c.drawText(ln.toString(), getWidth() / 2f, ty, text);
         }
     }
 }
