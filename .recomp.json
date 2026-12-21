@@ -5,7 +5,7 @@
   "system": "PS2",
   "type": "recomp",
   "project": "Zone of the Enders Recompiled - Android",
-  "status": "released",
+  "status": "beta",
   "targets": ["Android"],
   "original": [
     { "region": "USA", "serial": "SLUS-20148" },

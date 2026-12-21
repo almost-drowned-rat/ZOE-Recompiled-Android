@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/almost-drowned-rat/ZOE-Recompiled-Android?label=release"></a>
   <a href="https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/latest"><img alt="PC" src="https://img.shields.io/github/v/release/almost-drowned-rat/ZoneOfTheEnders-Recompiled?label=pc"></a>
+  <img alt="Open beta" src="https://img.shields.io/badge/status-open%20beta-orange">
   <img alt="Android 10+ arm64" src="https://img.shields.io/badge/platform-Android%2010%2B%20arm64-informational">
   <img alt="Vulkan 1.1+" src="https://img.shields.io/badge/renderer-Vulkan%201.1%2B-red">
   <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/licence-GPL--3.0-green"></a>
@@ -38,8 +39,10 @@ own controls or touch buttons.
 
 > **AI disclosure:**  AI assistance yes (Claude Code by Anthropic).
 
-> **Early release, tested on one device.** I have tested this port only on an AYN Odin 2 Portal (Snapdragon 8 Gen 2,
-> Adreno 740). Other devices may work, but I could not test them; reports are welcome.
+> **Open beta - currently a proof of concept.** The game runs from start to finish, but the frame rate is not stable
+> yet and 60 fps are not reached yet. Speed work on Android follows after the PC versions.
+> I have tested this port only on an AYN Odin 2 Portal (Snapdragon 8 Gen 2, Adreno 740). Other devices may work, but
+> I could not test them; reports are welcome.
 
 ## Highlights
 
@@ -66,6 +69,9 @@ own controls or touch buttons.
 ---
 
 ## Status
+
+**Open beta, proof of concept:** the frame rate is unstable and 60 fps are not reached yet. Only the newest release
+is kept for download.
 
 **v0.8.1** - **Rotation** in the BACK menu (as in GTA 2 Recompiled for Android): tick the angles the picture may take
 (0°, 90°, 180°, 270°); one ticked: it stays there, several: it turns with the device (not while rotation is locked).
@@ -101,7 +107,7 @@ Updates install over the previous version and keep your saves. To get them autom
 
 | Device | Chip / GPU | Driver | Result |
 |---|---|---|---|
-| AYN Odin 2 Portal (Android 13) | Snapdragon 8 Gen 2 / Adreno 740 | purple-turnip T30 | runs; first start ~12 min; boss fight ~59 fps |
+| AYN Odin 2 Portal (Android 13) | Snapdragon 8 Gen 2 / Adreno 740 | purple-turnip T30 | runs (proof of concept); first start ~12 min; frame rate unstable, below 60 fps |
 
 ## Requirements
 
