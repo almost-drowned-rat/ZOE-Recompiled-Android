@@ -1102,7 +1102,9 @@ void SelectMenuLook(bool open, int row) {
     for (const std::string& s : {questions[0], questions[1], unsaved, lost})
         widest = std::max(widest, ps2host::menu::TextWidth(kMenu, s));
     constexpr float kY0 = 160.0f, kH = 116.0f;                              // the panel, in the 512 x 448 picture
-    const float kW = std::max(180.0f, std::ceil(widest) + 36.0f), kX0 = 256.0f - kW / 2.0f;
+    // 18 to the text's left as before, at least 2 to its right: English keeps its 180 (its widest, "UNSAVED PROGRESS",
+    // measures ~159) - only a longer translation widens the panel.
+    const float kW = std::max(180.0f, std::ceil(widest) + 20.0f), kX0 = 256.0f - kW / 2.0f;
     constexpr u32 kGreen = 0x2CC488u, kPicked = 0x46F098u, kPale = 0xC8C8C8u;
     auto box = [](float x, float y, float w, float h, u32 colour, std::uint8_t cover) {
         return ps2host::menu::Box(kMenu, x, y, w, h, colour, cover);
