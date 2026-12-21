@@ -67,10 +67,14 @@ own controls or touch buttons.
 
 ## Status
 
+**v0.8.1** - **Rotation** in the BACK menu (as in GTA 2 Recompiled for Android): tick the angles the picture may take
+(0°, 90°, 180°, 270°); one ticked: it stays there, several: it turns with the device (not while rotation is locked).
+Portrait: the picture at the top, the touch buttons below with a layout of their own.
+
 **v0.8.0** - based on
 [Zone of the Enders Recompiled v0.9.0](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.9.0)
 (every Option-P change since v0.8.9: graphics and processor work; our menus in the game's language; the HUD
-stays in place at wide aspect ratios). The game is built again once after the update.
+stays in place at wide aspect ratios). 0.8.0 was withdrawn the same day; 0.8.1 has it all.
 
 **v0.7.0** - based on
 [Zone of the Enders Recompiled v0.8.9](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.8.9)
