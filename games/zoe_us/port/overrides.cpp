@@ -11,12 +11,17 @@
  * Override as little as possible: the game's own code is the point.
  */
 
+#include "ps2host/guest_types.h"
 #include "ps2host/host.h"
 #include "ps2host/input_bind.h"
 #include "ps2host/iop_vm.h"
 #include "ps2host/memory.h"
+#include "ps2host/menu_draw.h"
+#include "ps2host/menu_exit.h"
 #include "ps2host/run.h"
+#include "ps2host/scene_state.h"
 #include "ps2host/settings.h"
+#include "ps2host/wide_picture.h"
 
 #include "pipeline_keys.inc"
 
@@ -76,16 +81,8 @@ constexpr u32 kCamHScale = 0x224u, kCamVScale = 0x228u, kCamFocal = 0x244u, kCam
 constexpr u32 kFrameCounter = 0x004AA288u;
 constexpr u32 kBitsOne = 0x3F800000u, kBitsStockV = 0x3F155555u;     // the game's own camera: 1.0, 0.58333
 
-float F32(u32 bits) {
-    float f;
-    std::memcpy(&f, &bits, 4);
-    return f;
-}
-u32 Bits(float f) {
-    u32 b;
-    std::memcpy(&b, &f, 4);
-    return b;
-}
+using ps2host::guest::AsBits;           // a float's bits and back (guest_types.h)
+using ps2host::guest::AsFloat;
 u32 Read32(u32 address) { return u32(ps2host::GuestMemory().Read(address, 4)); }
 void Write32(u32 address, u32 value) { ps2host::GuestMemory().Write(address, value, 4); }
 bool CameraOk(u32 camera) { return camera >= 0x00100000u && camera < 0x02000000u - 0x300u; }
@@ -94,12 +91,11 @@ bool CameraOk(u32 camera) { return camera >= 0x00100000u && camera < 0x02000000u
 // map window's as the game's own: the picture is wider for all of them); FIELD OF VIEW a zoom out of both, for the
 // game's own camera (the stock pair) alone - +N degrees on its 4:3 horizontal view, 2 atan(256 / 500) = 54.2.
 void Factors(u32 camera, float* h, float* v) {
-    *h = (4.0f / 3.0f) / ps2host::WideAspect();
+    *h = ps2host::wide::HorizontalScale(ps2host::WideAspect());
     *v = 1.0f;
     const int extra = ps2host::FieldOfViewExtra();
     if (extra > 0 && Read32(camera + kCamHScale) == kBitsOne && Read32(camera + kCamVScale) == kBitsStockV) {
-        const float half = std::atan(256.0f / 500.0f);
-        const float zoom = std::tan(half) / std::tan(half + float(extra) * 3.14159265f / 360.0f);
+        const float zoom = ps2host::wide::FovZoom(std::atan(256.0f / 500.0f), extra);
         *h *= zoom;
         *v = zoom;
     }
@@ -108,7 +104,7 @@ void Factors(u32 camera, float* h, float* v) {
 // 0x00450C40 with the camera's pair scaled for the build, put back after (if nothing else changed them since).
 void BuildScaled(lifted::Context& c, u32 camera, float h, float v) {
     const u32 hold = Read32(camera + kCamHScale), vold = Read32(camera + kCamVScale);
-    const u32 hnew = Bits(F32(hold) * h), vnew = Bits(F32(vold) * v);
+    const u32 hnew = AsBits(AsFloat(hold) * h), vnew = AsBits(AsFloat(vold) * v);
     Write32(camera + kCamHScale, hnew);
     Write32(camera + kCamVScale, vnew);
     F_00450C40(c);
@@ -134,8 +130,8 @@ void CameraView(lifted::Context& c) {
     if (CameraOk(camera) && Read32(camera + kCamStamp) != Read32(kFrameCounter)) {
         float h = 1.0f, v = 1.0f;
         Factors(camera, &h, &v);
-        const float expected = -F32(Read32(camera + kCamHScale)) * h * F32(Read32(camera + kCamFocal));
-        const float built = F32(Read32(camera + kCamMatrix));
+        const float expected = -AsFloat(Read32(camera + kCamHScale)) * h * AsFloat(Read32(camera + kCamFocal));
+        const float built = AsFloat(Read32(camera + kCamMatrix));
         if (expected != 0.0f && std::fabs(built / expected - 1.0f) > 1e-4f) {
             // 0x00450C40(camera) first; the arguments and return address of 0x00450F58's own call kept.
             u64 saved[5], saved_hi[5];
@@ -164,11 +160,8 @@ void Object3d(lifted::Context& c) {
 // The maintainer's choice (2026-11-20, variant B): the chosen shape ALWAYS - play, in-engine scenes, menus, loads -
 // except while a movie runs (its pictures are 4:3, made so): 4:3 between bars from its first picture to ten blanks
 // after its last (the native decoder's, LastMoviePictureNs). The 3D sign above stays for the HUD's own placing.
-bool ShowsWide() {
-    if (ps2host::SettingOn("stretch_cutscenes", false)) return true;      // STRETCH CUTSCENES ON: never 4:3
-    const u64 movie = ps2host::LastMoviePictureNs();
-    return !movie || ps2host::LastVblankNs() - movie > 10u * 16683334u;
-}
+// STRETCH CUTSCENES ON: never 4:3. (The toolkit's rule, wide_picture.h: the game's own picture always the wide one.)
+bool ShowsWide() { return ps2host::wide::ShowsWide(true, 10); }
 
 // 3D on the screen (a 3D draw within the game's last 10 steps, or 0.5 s): the HUD's pieces then keep to their edge
 // (HudSprite / HudText / windows); a screen of 2D alone (the title, menus on black) is placed about the centre as
@@ -203,8 +196,8 @@ void HudLogOther(const char* what, u32 object, u32 at) {
     if (n < range.first || n > range.second) return;
     std::fprintf(stderr, "[hud] frame %llu %s %08X flags %04X pos %.1f,%.1f ax %.3f ay %.3f\n", (unsigned long long)n,
                  what, unsigned(object), unsigned(ps2host::GuestMemory().Read(object + at + 2u, 2)),
-                 F32(Read32(object + at + 0x50u)), F32(Read32(object + at + 0x54u)), F32(Read32(object + at + 0x20u)),
-                 F32(Read32(object + at + 0x34u)));
+                 AsFloat(Read32(object + at + 0x50u)), AsFloat(Read32(object + at + 0x54u)), AsFloat(Read32(object + at + 0x20u)),
+                 AsFloat(Read32(object + at + 0x34u)));
 }
 // Words of guest memory changed for one draw and put back after it (only if still what was written).
 struct Changed {
@@ -220,7 +213,7 @@ struct Changed {
         Write32(address, value);
         ++n;
     }
-    void PutF(u32 address, float value) { Put(address, Bits(value)); }
+    void PutF(u32 address, float value) { Put(address, AsBits(value)); }
     void Back() {
         for (int i = n - 1; i >= 0; --i)
             if (Read32(at[i]) == now[i]) Write32(at[i], was[i]);
@@ -228,7 +221,7 @@ struct Changed {
     }
 };
 
-float WideS() { return (4.0f / 3.0f) / ps2host::WideAspect(); }
+float WideS() { return ps2host::wide::HorizontalScale(ps2host::WideAspect()); }
 
 // Where x lands for a piece anchored by its centre `centre` (the zones, as HudSprite): the map's offset b in
 // x' = S x + b.
@@ -248,7 +241,7 @@ bool SpriteExtent(u32 object, float* lo, float* hi) {
     *lo = 1e9f;
     *hi = -1e9f;
     for (u32 v = 0; v < count; ++v) {
-        const float x = F32(Read32(buffer + v * 0x30u + 0x20u));
+        const float x = AsFloat(Read32(buffer + v * 0x30u + 0x20u));
         if (!(x > -4096.0f && x < 4096.0f)) return false;
         *lo = std::min(*lo, x);
         *hi = std::max(*hi, x);
@@ -262,14 +255,14 @@ bool VertexPlaced(u32 object, float* x0, float* x1, float* y0, float* y1) {
     if (!CameraOk(object)) return false;
     const u16 flags = u16(ps2host::GuestMemory().Read(object + 2u, 2));
     if ((flags & 0x8000u) || (flags & 0x20u) || (flags & 0x02u)) return false;
-    if (F32(Read32(object + 0x50u)) != 0.0f || F32(Read32(object + 0x54u)) != 0.0f || Read32(object + 0x8Cu) != 4u)
+    if (AsFloat(Read32(object + 0x50u)) != 0.0f || AsFloat(Read32(object + 0x54u)) != 0.0f || Read32(object + 0x8Cu) != 4u)
         return false;
     const u32 buffer = Read32(object + (ps2host::GuestMemory().Read(object + 0x92u, 1) ? 0x94u : 0x98u));
     if (!CameraOk(buffer)) return false;
     *x0 = *y0 = 1e9f;
     *x1 = *y1 = -1e9f;
     for (u32 v = 0; v < 4; ++v) {
-        const float x = F32(Read32(buffer + v * 0x30u + 0x20u)), y = F32(Read32(buffer + v * 0x30u + 0x24u));
+        const float x = AsFloat(Read32(buffer + v * 0x30u + 0x20u)), y = AsFloat(Read32(buffer + v * 0x30u + 0x24u));
         if (!(x > -4096.0f && x < 4096.0f && y > -4096.0f && y < 4096.0f)) return false;
         *x0 = std::min(*x0, x), *x1 = std::max(*x1, x), *y0 = std::min(*y0, y), *y1 = std::max(*y1, y);
     }
@@ -378,7 +371,7 @@ void HudText(lifted::Context& c) {
         F_0045B668(c);
         return;
     }
-    const float x = F32(Read32(object + 0x70u));
+    const float x = AsFloat(Read32(object + 0x70u));
     float to = x;
     // A text's place is its start, not its middle: only near an edge is it the HUD's (the pause's "-PAUSE-",
     // starting left of the middle, went to the left edge - his session 2026-11-21); the rest about the centre.
@@ -388,8 +381,8 @@ void HudText(lifted::Context& c) {
     else to = 256.0f + s * (x - 256.0f);
     Changed changed;
     changed.PutF(object + 0x70u, to);
-    changed.PutF(object + 0x40u, F32(Read32(object + 0x40u)) * s);
-    changed.PutF(object + 0x50u, F32(Read32(object + 0x50u)) * s);
+    changed.PutF(object + 0x40u, AsFloat(Read32(object + 0x40u)) * s);
+    changed.PutF(object + 0x50u, AsFloat(Read32(object + 0x50u)) * s);
     F_0045B668(c);
     changed.Back();
 }
@@ -456,7 +449,50 @@ constexpr float kPageTop = 120.0f, kPageStep = 33.0f;                    // our 
 constexpr float kLetters = 8.5f, kStretch = 1.2f;
 constexpr u32 kGrey = 0x727272u, kRed = 0x9E1F1Fu, kDark = 0x484848u, kTitle = 0x8A8A8Au;
 constexpr u32 kWordGrey = kGrey;        // the game's rows' words as shown (white texels times 0x80, drawn in fields)
-bool g_recomp_row = false;              // the cursor on RECOMP OPTIONS
+// Our pages drawn with the toolkit's menu_draw.h in the 512 x 448 picture: the rows' letters 2 lines below their y
+// (kMenu), the hints' smaller ones 1 line (kHintFrame).
+const ps2host::menu::Frame kMenu{512.0f, 448.0f, kLetters, kStretch, 2.0f};
+const ps2host::menu::Frame kHintFrame{512.0f, 448.0f, kLetters * 0.75f, kStretch, 1.0f};
+
+// Our menus' words in the game's language (R70; T's translation/port_menu_x12.json, 2026-12-20): v0.9.0 has its
+// six languages - en fr de it ja es (his word 2026-12-20 ~13:30: "die menü übersetzungen können aber bereits
+// hinein"; the six new subtitle languages wait for 1.0.0). The "language" setting chooses; Japanese only with the
+// subtitle pack (its Noto Sans JP draws the letters); anything else: English. The rows of our setting pages stay
+// English (T: BUTTON MAPPING's and RECOMP OPTIONS' entries).
+struct MenuWord {
+    const char *en, *fr, *de, *it, *ja, *es;
+};
+// (UTF-8, written as octal escapes: the source stays ASCII for every compiler.)
+constexpr MenuWord kMenuWords[] = {
+    {"RESUME", "REPRENDRE", "WEITER", "RIPRENDI", "\345\206\215\351\226\213", "CONTINUAR"},
+    {"SETTINGS", "R\303\211GLAGES", "EINSTELLUNGEN", "IMPOSTAZIONI", "\350\250\255\345\256\232", "AJUSTES"},
+    {"EXIT GAME", "QUITTER LE JEU", "SPIEL BEENDEN", "ESCI DAL GIOCO", "\343\202\262\343\203\274\343\203\240\347\265\202\344\272\206", "SALIR DEL JUEGO"},
+    {"EXIT TO MENU", "RETOUR AU MENU", "ZUM HAUPTMEN\303\234", "TORNA AL MENU", "\343\202\277\343\202\244\343\203\210\343\203\253\343\201\253\346\210\273\343\202\213", "VOLVER AL MEN\303\232"},
+    {"EXIT GAME?", "QUITTER LE JEU?", "SPIEL BEENDEN?", "ESCI DAL GIOCO?", "\343\202\262\343\203\274\343\203\240\343\202\222\347\265\202\344\272\206\343\201\231\343\202\213?", "SALIR DEL JUEGO?"},
+    {"EXIT TO MENU?", "RETOUR AU MENU?", "ZUM HAUPTMEN\303\234?", "TORNA AL MENU?", "\343\202\277\343\202\244\343\203\210\343\203\253\343\201\253\346\210\273\343\202\213?", "VOLVER AL MEN\303\232?"},
+    {"UNSAVED PROGRESS", "PROGR\303\210S NON SAUV\303\211", "UNGESPEICHERTES", "DATI NON SALVATI", "\346\234\252\343\202\273\343\203\274\343\203\226\343\201\256\343\203\207\343\203\274\343\202\277\343\201\257", "LO NO GUARDADO"},
+    {"WILL BE LOST.", "SERA PERDU.", "GEHT VERLOREN.", "ANDRANNO PERSI.", "\345\244\261\343\202\217\343\202\214\343\201\276\343\201\231\343\200\202", "SE PERDER\303\201."},
+    {"YES", "OUI", "JA", "SI", "\343\201\257\343\201\204", "S\303\215"},
+    {"NO", "NON", "NEIN", "NO", "\343\201\204\343\201\204\343\201\210", "NO"},
+    {"RECOMP OPTIONS", "OPTIONS RECOMP", "RECOMP-OPTIONEN", "OPZIONI RECOMP", "RECOMP \343\202\252\343\203\227\343\202\267\343\203\247\343\203\263", "OPCIONES RECOMP"},
+    {"BUTTON MAPPING", "COMMANDES", "TASTENBELEGUNG", "COMANDI", "\343\203\234\343\202\277\343\203\263\350\250\255\345\256\232", "CONTROLES"},
+    {"SELECT", "CHOISIR", "W\303\204HLEN", "SCEGLI", "\346\261\272\345\256\232", "ELEGIR"},
+    {"BACK", "RETOUR", "ZUR\303\234CK", "INDIETRO", "\346\210\273\343\202\213", "VOLVER"},
+    {"DEFAULT", "PAR D\303\211FAUT", "STANDARD", "PREDEFINITO", "\345\210\235\346\234\237\350\250\255\345\256\232", "POR DEFECTO"},
+};
+std::string MenuWordOf(const std::string& en) {
+    const std::string lang = ps2host::Setting("language");
+    const int at = lang == "fr" ? 1 : lang == "de" ? 2 : lang == "it" ? 3 : lang == "ja" && DubSubtitlePack() ? 4
+                 : lang == "es" ? 5 : 0;
+    if (!at) return en;
+    for (const MenuWord& w : kMenuWords)
+        if (en == w.en) {
+            const char* const in[6] = {w.en, w.fr, w.de, w.it, w.ja, w.es};
+            return in[at];
+        }
+    return en;
+}
+bool g_recomp_row = false;             // the cursor on RECOMP OPTIONS
 u32 g_options_seen = 0;                 // the game frame the OPTIONS screen last ran in
 u32 g_options_obj = 0;
 
@@ -872,32 +908,45 @@ std::vector<std::uint8_t> ButtonMask(int kind) {
 // The small hint at the bottom right (the maintainer 2026-11-20): "△ DEFAULT" (on the setting pages) over
 // "○ SELECT  × BACK", in the menu's grey, half the rows' height.
 void AddHints(std::vector<ps2host::GameText>* texts, bool with_default) {
-    constexpr float kSmall = kLetters * 0.75f, kSign = 7.0f;
+    constexpr float kSign = 7.0f;
     constexpr u32 kHint = 0x808080u;
     auto sign = [&](int kind, float x, float y) {
-        ps2host::GameText g;
-        g.mask = ButtonMask(kind);
-        g.mask_w = g.mask_h = 16;
-        g.x = x / 512.0f;
-        g.y = y / 448.0f;
-        g.width = kSign / 512.0f;
-        g.height = kSign * 1.07f / 448.0f;
-        g.colour = kHint;
-        texts->push_back(g);
+        texts->push_back(ps2host::menu::Mask(kMenu, ButtonMask(kind), 16, x, y, kSign, kSign * 1.07f, kHint));
     };
     auto word = [&](const std::string& s, float x, float y) {
-        texts->push_back(ps2host::GameText{s, x / 512.0f, (y + 1.0f) / 448.0f, kSmall / 448.0f, kHint, false, kStretch});
+        texts->push_back(ps2host::menu::Text(kHintFrame, s, x, y, kHint));
     };
     // "○ SELECT  × BACK", and "△ DEFAULT" under the cross, flush with it (the maintainer 2026-11-21).
     // (Inside the OPTIONS screen's frame: left of its upright green line at x 412, between its grey line at 338 and
     // the green one at 395 - not crossed by them; his shot 2026-11-21.)
-    sign(0, 300.0f, 352.0f);
-    word("SELECT", 310.0f, 352.0f);
-    sign(1, 356.0f, 352.0f);
-    word("BACK", 366.0f, 352.0f);
+    // In the game's language (MenuWordOf): where a word is wider than the English one's place, the line is laid out
+    // by the words' widths, right-aligned to x 408 (inside the green line at 412) - English as before.
+    const std::string select = MenuWordOf("SELECT"), back = MenuWordOf("BACK"), def = MenuWordOf("DEFAULT");
+    const float w_select = ps2host::menu::TextWidth(kHintFrame, select), w_back = ps2host::menu::TextWidth(kHintFrame, back);
+    const float w_def = with_default ? ps2host::menu::TextWidth(kHintFrame, def) : 0.0f;
+    constexpr float kRight = 408.0f, kSignGap = 10.0f, kItemGap = 12.0f;
+    if (w_select <= 44.0f && w_back <= 42.0f && w_def <= 42.0f) {
+        sign(0, 300.0f, 352.0f);
+        word(select, 310.0f, 352.0f);
+        sign(1, 356.0f, 352.0f);
+        word(back, 366.0f, 352.0f);
+        if (with_default) {
+            sign(2, 356.0f, 364.0f);
+            word(def, 366.0f, 364.0f);
+        }
+        return;
+    }
+    // The cross's word and DEFAULT's share a left edge (DEFAULT under the cross, flush with it), the wider of them
+    // ending at kRight.
+    const float back_x = kRight - std::max(w_back, w_def);
+    const float select_x = back_x - kSignGap - kItemGap - w_select;
+    sign(0, select_x - kSignGap, 352.0f);
+    word(select, select_x, 352.0f);
+    sign(1, back_x - kSignGap, 352.0f);
+    word(back, back_x, 352.0f);
     if (with_default) {
-        sign(2, 356.0f, 364.0f);
-        word("DEFAULT", 366.0f, 364.0f);
+        sign(2, back_x - kSignGap, 364.0f);
+        word(def, back_x, 364.0f);
     }
 }
 
@@ -918,7 +967,7 @@ void SetPlacedTexts(std::vector<ps2host::GameText> texts) {
 void OptionsTexts() {
     if (ps2host::PcPanelOpen()) return;     // BUTTON MAPPING (ControlsLook draws it) over ours meanwhile
     auto text = [](const std::string& s, float x, float y, u32 colour) {
-        return ps2host::GameText{s, x / 512.0f, (y + 2.0f) / 448.0f, kLetters / 448.0f, colour, false, kStretch};
+        return ps2host::menu::Text(kMenu, s, x, y, colour);
     };
     std::vector<ps2host::GameText> texts;
     if (!PageOpen()) {
@@ -932,6 +981,8 @@ void OptionsTexts() {
             return;
         }
         const WordMasks& masks = OptionsMasks();
+        // In another language than English, RECOMP OPTIONS in our letters (the game's word image is English).
+        const bool recomp_image = !masks.recomp.empty() && MenuWordOf("RECOMP OPTIONS") == "RECOMP OPTIONS";
         // The game's words wait at x -80 (off the screen) until their row slides: a word wider than the one it
         // follows starts further left by the difference, so that it too waits unseen (RECOMP OPTIONS' end showed
         // at the left edge, waiting - the maintainer 2026-11-20), and gets to its place in the same frames.
@@ -941,7 +992,7 @@ void OptionsTexts() {
         };
         const float sound_x = 82.0f + g_sound_dx;
         const bool ghost = g_stereo_drawn && now - g_stereo_drawn <= 1 && g_stereo_x < 258.5f;
-        if (!masks.recomp.empty()) {
+        if (recomp_image) {
             if (ghost)
                 texts.push_back(MaskLabel(masks.recomp, masks.recomp_w,
                                           along(g_stereo_x, -80.0f, 259.0f, masks.recomp_w, 56.0f), kRecompY, kRed,
@@ -949,7 +1000,7 @@ void OptionsTexts() {
             texts.push_back(MaskLabel(masks.recomp, masks.recomp_w, along(sound_x, -80.0f, 82.0f, masks.recomp_w, 48.0f),
                                       kRecompY, kWordGrey, g_sound_alpha));
         } else {
-            texts.push_back(text("RECOMP OPTIONS", sound_x, kRecompY, kGrey));
+            texts.push_back(text(MenuWordOf("RECOMP OPTIONS"), sound_x, kRecompY, kGrey));
         }
         if (!masks.exit.empty()) {
             if (ghost)
@@ -961,18 +1012,9 @@ void OptionsTexts() {
         SetPlacedTexts(texts);
         return;
     }
-    if (g_select_settings) {                // the game held behind SELECT's SETTINGS: a dark ground under the page
-        ps2host::GameText ground;
-        ground.mask.assign(16, 225);
-        ground.mask_w = ground.mask_h = 4;
-        ground.x = 0.0f;
-        ground.y = 0.0f;
-        ground.width = 1.0f;
-        ground.height = 1.0f;
-        ground.colour = 0x000000u;
-        texts.push_back(ground);
-    }
-    const std::string head = g_select_settings ? "SETTINGS" : "RECOMP OPTIONS";
+    if (g_select_settings)                  // the game held behind SELECT's SETTINGS: a dark ground under the page
+        texts.push_back(ps2host::menu::Box(kMenu, 0.0f, 0.0f, 512.0f, 448.0f, 0x000000u, 225));
+    const std::string head = MenuWordOf(g_select_settings ? "SETTINGS" : "RECOMP OPTIONS");
     texts.push_back(text(g_page == kTopPage ? head
                                             : g_page == kRestartPage ? std::string(PageName(g_page))
                                                                      : head + " - " + PageName(g_page),
@@ -984,17 +1026,7 @@ void OptionsTexts() {
         const float y = kPageTop + kPageStep * float(i);
         // SELECT's SETTINGS: no game frame shows the row there - ours, as SELECT's own (a green band, the label bright).
         const bool picked = g_select_settings && i == g_page_row;
-        if (picked) {
-            ps2host::GameText band;
-            band.mask.assign(16, 60);
-            band.mask_w = band.mask_h = 4;
-            band.x = 72.0f / 512.0f;
-            band.y = (y - 3.0f) / 448.0f;
-            band.width = 368.0f / 512.0f;
-            band.height = 16.0f / 448.0f;
-            band.colour = 0x2CC488u;
-            texts.push_back(band);
-        }
+        if (picked) texts.push_back(ps2host::menu::Box(kMenu, 72.0f, y - 3.0f, 368.0f, 16.0f, 0x2CC488u, 60));
         texts.push_back(text(l.label, 82.0f, y, picked ? 0x46F098u : kGrey));
         if (l.values.size() == 2) {
             texts.push_back(text(l.values[0], 275.0f, y, l.value == l.values[0] ? kRed : kDark));
@@ -1019,10 +1051,10 @@ bool OptionsSprite(u32 object, float* dy) {
     if (!g_options_seen || Read32(kFrameCounter) - g_options_seen > 1 || !CameraOk(object)) return false;
     // The rows' words slide in from x -80 (16 a frame) - matched by their row (y) and texture width alone, wherever
     // they are; a whole-width sprite (a line, a layer) is not a row's word.
-    const float x = F32(Read32(object + 0x50u)), y = F32(Read32(object + 0x54u));
+    const float x = AsFloat(Read32(object + 0x50u)), y = AsFloat(Read32(object + 0x54u));
     if (y < 118.0f || y > 320.0f) return false;
     const u32 buffer = Read32(object + (ps2host::GuestMemory().Read(object + 0x92u, 1) ? 0x94u : 0x98u));
-    const float w = CameraOk(buffer) ? F32(Read32(buffer + 0x50u)) : 0.0f;
+    const float w = CameraOk(buffer) ? AsFloat(Read32(buffer + 0x50u)) : 0.0f;
     if (!(w > 0.0f && w < 200.0f)) return false;
     auto near = [&](float at) { return std::fabs(y - at) < 4.0f; };
     if (near(kGameRowY[kSoundRow])) {
@@ -1031,7 +1063,7 @@ bool OptionsSprite(u32 object, float* dy) {
         const u32 now = Read32(kFrameCounter);
         if (std::fabs(w - 48.0f) < 0.5f) {
             g_sound_drawn = now;
-            g_sound_alpha = std::clamp(F32(Read32(buffer + 0x1Cu)) / 128.0f, 0.0f, 1.0f);
+            g_sound_alpha = std::clamp(AsFloat(Read32(buffer + 0x1Cu)) / 128.0f, 0.0f, 1.0f);
             g_sound_dx = x - 82.0f;
         } else if (std::fabs(w - 56.0f) < 0.5f) {
             g_stereo_drawn = now;
@@ -1056,22 +1088,29 @@ void SelectMenuLook(bool open, int row) {
         ps2host::SetGameTexts({});
         return;
     }
-    constexpr float kX0 = 166.0f, kY0 = 160.0f, kW = 180.0f, kH = 116.0f;    // the panel, in the 512 x 448 picture
+    // The rows in the game's language (MenuWordOf); the panel (180 wide in English, centred at x 256) as wide as its
+    // widest words need.
+    static const char* const kRows[4] = {"RESUME", "SETTINGS", "EXIT GAME", "EXIT TO MENU"};
+    std::string rows[4];
+    float widest = 0.0f;
+    for (int r = 0; r < 4; ++r) {
+        rows[r] = MenuWordOf(kRows[r]);
+        widest = std::max(widest, ps2host::menu::TextWidth(kMenu, rows[r]));
+    }
+    const std::string questions[2] = {MenuWordOf("EXIT GAME?"), MenuWordOf("EXIT TO MENU?")};
+    const std::string unsaved = MenuWordOf("UNSAVED PROGRESS"), lost = MenuWordOf("WILL BE LOST.");
+    for (const std::string& s : {questions[0], questions[1], unsaved, lost})
+        widest = std::max(widest, ps2host::menu::TextWidth(kMenu, s));
+    constexpr float kY0 = 160.0f, kH = 116.0f;                              // the panel, in the 512 x 448 picture
+    // 18 to the text's left as before, at least 2 to its right: English keeps its 180 (its widest, "UNSAVED PROGRESS",
+    // measures ~159) - only a longer translation widens the panel.
+    const float kW = std::max(180.0f, std::ceil(widest) + 20.0f), kX0 = 256.0f - kW / 2.0f;
     constexpr u32 kGreen = 0x2CC488u, kPicked = 0x46F098u, kPale = 0xC8C8C8u;
     auto box = [](float x, float y, float w, float h, u32 colour, std::uint8_t cover) {
-        ps2host::GameText g;
-        g.mask_w = 4;
-        g.mask_h = 4;
-        g.mask.assign(16, cover);
-        g.x = x / 512.0f;
-        g.y = y / 448.0f;
-        g.width = w / 512.0f;
-        g.height = h / 448.0f;
-        g.colour = colour;
-        return g;
+        return ps2host::menu::Box(kMenu, x, y, w, h, colour, cover);
     };
     auto text = [](const std::string& s, float x, float y, u32 colour) {
-        return ps2host::GameText{s, x / 512.0f, (y + 2.0f) / 448.0f, kLetters / 448.0f, colour, false, kStretch};
+        return ps2host::menu::Text(kMenu, s, x, y, colour);
     };
     std::vector<ps2host::GameText> texts;
     texts.push_back(box(kX0, kY0, kW, kH, 0x000000u, 176));                  // the panel
@@ -1081,17 +1120,16 @@ void SelectMenuLook(bool open, int row) {
     texts.push_back(box(kX0 + kW - 1.5f, kY0, 1.5f, kH, kGreen, 255));
     texts.push_back(box(kX0, kY0 - 3.0f, kW * 0.45f, 4.0f, kGreen, 255));    // the top-left bar
     texts.push_back(box(kX0 + kW * 0.55f, kY0 + kH - 1.0f, kW * 0.45f, 4.0f, kGreen, 255));  // and bottom-right
-    static const char* const kRows[4] = {"RESUME", "SETTINGS", "EXIT GAME", "EXIT TO MENU"};
     if (row >= 4) {
         // An exit asked first (the maintainer 2026-11-21): the question, the warning, YES and NO side by side.
         const bool yes = (row - 4) % 2 == 0;
-        texts.push_back(text(std::string(kRows[2 + (row - 4) / 2]) + "?", kX0 + 18.0f, kY0 + 16.0f, kPale));
-        texts.push_back(text("UNSAVED PROGRESS", kX0 + 18.0f, kY0 + 40.0f, kGrey));
-        texts.push_back(text("WILL BE LOST.", kX0 + 18.0f, kY0 + 56.0f, kGrey));
+        texts.push_back(text(questions[(row - 4) / 2], kX0 + 18.0f, kY0 + 16.0f, kPale));
+        texts.push_back(text(unsaved, kX0 + 18.0f, kY0 + 40.0f, kGrey));
+        texts.push_back(text(lost, kX0 + 18.0f, kY0 + 56.0f, kGrey));
         const float y = kY0 + 88.0f;
         texts.push_back(box(kX0 + (yes ? 12.0f : 96.0f), y - 3.0f, 72.0f, 16.0f, kGreen, 60));
-        texts.push_back(text("YES", kX0 + 30.0f, y, yes ? kPicked : kPale));
-        texts.push_back(text("NO", kX0 + 118.0f, y, yes ? kPale : kPicked));
+        texts.push_back(text(MenuWordOf("YES"), kX0 + 30.0f, y, yes ? kPicked : kPale));
+        texts.push_back(text(MenuWordOf("NO"), kX0 + 118.0f, y, yes ? kPale : kPicked));
         AddHints(&texts, false);
         ps2host::SetGameTexts(texts);
         return;
@@ -1099,7 +1137,7 @@ void SelectMenuLook(bool open, int row) {
     for (int r = 0; r < 4; ++r) {
         const float y = kY0 + 16.0f + 24.0f * float(r);
         if (r == row) texts.push_back(box(kX0 + 8.0f, y - 3.0f, kW - 16.0f, 16.0f, kGreen, 60));   // the row's band
-        texts.push_back(text(kRows[r], kX0 + 18.0f, y, r == row ? kPicked : kPale));
+        texts.push_back(text(rows[r], kX0 + 18.0f, y, r == row ? kPicked : kPale));
     }
     AddHints(&texts, false);
     ps2host::SetGameTexts(texts);
@@ -1113,8 +1151,9 @@ void SelectMenuLook(bool open, int row) {
 // GAME side by side), rolling as the game's does (6 frames a row, the neighbours dim); the game's words and glow
 // hidden meanwhile (TitleSprite). The game's cursor stands on ours (NEW / LOAD / OPTIONS), so its confirm is its own.
 enum TitleRow { kTitleNew = 0, kTitleLoad = 1, kTitleOptions = 2, kTitleExit = 3 };
-int g_title_row = kTitleNew;            // ours: the row chosen
-float g_title_pos = 0.0f;               // the wheel's place as drawn (rolls to g_title_row)
+// Ours: the row chosen - the toolkit's EXIT GAME row (menu_exit.h): the game's three, EXIT GAME the fourth, no question.
+ps2host::menu::ExitRow g_title(3, false);
+float g_title_pos = 0.0f;               // the wheel's place as drawn (rolls to g_title.picked())
 u32 g_title_seen = 0;                   // the frame counter when the menu last ran (0x00414B68)
 bool g_title_drawn = false;             // our words on the screen
 u32 g_title_confirmed = 0;              // the frame a row was chosen (the game's own flash of it shown, not ours)
@@ -1189,11 +1228,11 @@ void TitleTexts() {
 // and their glows (56 / 60 / 48), at x 256 between the rows above and below.
 bool TitleSprite(u32 object) {
     if (!TitleActive() || !TitleReady()) return false;
-    const float x = F32(Read32(object + 0x50u)), y = F32(Read32(object + 0x54u));
+    const float x = AsFloat(Read32(object + 0x50u)), y = AsFloat(Read32(object + 0x54u));
     if (std::fabs(x - 256.0f) > 0.5f || y < kTitleMid - 1.5f * kTitleStep || y > kTitleMid + 1.5f * kTitleStep)
         return false;
     const u32 buffer = Read32(object + (ps2host::GuestMemory().Read(object + 0x92u, 1) ? 0x94u : 0x98u));
-    const float w = CameraOk(buffer) ? F32(Read32(buffer + 0x50u)) : 0.0f;
+    const float w = CameraOk(buffer) ? AsFloat(Read32(buffer + 0x50u)) : 0.0f;
     bool word = false, glow = false;
     for (float want : {40.0f, 44.0f, 32.0f}) word = word || std::fabs(w - want) < 0.5f;
     for (float want : {56.0f, 60.0f, 48.0f}) glow = glow || std::fabs(w - want) < 0.5f;
@@ -1222,8 +1261,8 @@ void TitleCursor(lifted::Context& c) {
         return;
     }
     if (!TitleActive()) {                           // the menu (again): from the game's own row
-        g_title_row = int(Read32(obj + 0x5C18u)) % 3;
-        g_title_pos = float(g_title_row);
+        g_title.Start(int(Read32(obj + 0x5C18u)) % 3);
+        g_title_pos = float(g_title.picked());
         g_title_confirmed = 0;
     }
     if (g_title_confirmed) {                        // a row chosen: the game's own until the menu is left
@@ -1233,7 +1272,7 @@ void TitleCursor(lifted::Context& c) {
     }
     g_title_seen = Read32(kFrameCounter);
     // The roll: a sixth of a row a frame towards the chosen one, the short way round.
-    float gap = float(g_title_row) - g_title_pos;
+    float gap = float(g_title.picked()) - g_title_pos;
     while (gap > 2.0f) gap -= 4.0f;
     while (gap < -2.0f) gap += 4.0f;
     const bool rolling = std::fabs(gap) > 0.001f;
@@ -1247,7 +1286,7 @@ void TitleCursor(lifted::Context& c) {
     static const bool log = std::getenv("ZOE_TITLE_LOG") != nullptr;      // (diagnosis: each frame's look)
     if (log)
         std::fprintf(stderr, "[title] frame %u pad %04X row %d pos %.2f game %u/%u\n", Read32(kFrameCounter), pad,
-                     g_title_row, g_title_pos, Read32(obj + 0x5C10u), Read32(obj + 0x5C18u));
+                     g_title.picked(), g_title_pos, Read32(obj + 0x5C10u), Read32(obj + 0x5C18u));
     c.r[2] = 0;
     if (Read32(obj + 0x5C10u) != Read32(obj + 0x5C18u)) {
         F_00414B68(c);                              // the game's own (hidden) roll on: its frames counted down
@@ -1255,21 +1294,23 @@ void TitleCursor(lifted::Context& c) {
         TitleTexts();
         return;
     }
+    using Input = ps2host::menu::ExitRow::Input;
     if (!rolling && (up || down)) {
-        g_title_row = (g_title_row + (down ? 1 : 3)) % 4;
+        g_title.Press(down ? Input::kDown : Input::kUp);       // round the four rows
+        const int row = g_title.picked();
         // The game's cursor follows ours the game's way - its target and its 6 frames (0x00414B68's own move;
         // writing the row itself made the menu leave its state); on EXIT GAME it stays where it is.
-        if (g_title_row != kTitleExit && Read32(obj + 0x5C10u) != u32(g_title_row)) {
-            Write32(obj + 0x5C18u, u32(g_title_row));
+        if (!g_title.on_exit() && Read32(obj + 0x5C10u) != u32(row)) {
+            Write32(obj + 0x5C18u, u32(row));
             Write32(obj + 0x5C1Cu, 6);
         }
         GameSound(c, 0x39);
-    } else if (!rolling && confirm && g_title_row == kTitleExit) {
-        GameSound(c, 0x3E);
+    } else if (!rolling && confirm && g_title.Press(Input::kConfirm) == ps2host::menu::ExitRow::Step::kQuit) {
+        GameSound(c, 0x3E);                         // (EXIT GAME: kQuit at once, no question)
         std::fprintf(stderr, "[title] EXIT GAME\n");
         ps2host::QuitGame();
-    } else if (!rolling && confirm) {
-        F_00414B68(c);                              // the game's own confirm on its row (ours): its v0 stands
+    } else if (!rolling && confirm) {               // (kToGame: a game row)
+        F_00414B68(c);                            // the game's own confirm on its row (ours): its v0 stands
         if (c.r[2]) {                               // chosen: the game's own flash of its word from here on
             g_title_confirmed = Read32(kFrameCounter);
             ps2host::SetGameTexts({});
@@ -1298,11 +1339,10 @@ void TitleTick() {
 // per-frame call, 0x00460350), with the guest's registers kept round it.
 // SELECT opens only in gameplay (the maintainer 2026-11-21): 3D on the screen with the HUD's sprites drawn in the
 // last ten blanks, no movie - not the title, its menus, movies, loads, scenes without the HUD.
-std::atomic<u64> g_last_hud_ns{0};     // a HUD sprite drawn (HudSprite)
+// (The HUD and the movie from the toolkit's scene registry, scene_state.h: HudSprite marks kHud, the native decoder
+// kMovie. The 3D sign stays Shows3d's: its 30-blank bound is a strict one, the registry's SeenWithin inclusive.)
 bool SelectAllowed() {
-    const u64 now = ps2host::LastVblankNs(), hud = g_last_hud_ns.load(std::memory_order_relaxed);
-    const u64 movie = ps2host::LastMoviePictureNs();
-    return Shows3d() && hud && now - hud <= 10u * 16683334u && (!movie || now - movie > 10u * 16683334u);
+    return Shows3d() && ps2host::scene::SeenWithin(ps2host::scene::kHud, 10) && !ps2host::scene::MoviePlaying(10);
 }
 
 std::atomic<bool> g_exit_to_menu{false};
@@ -1333,18 +1373,10 @@ void ControlsLook(bool open, const std::vector<ps2host::ControlsLine>& lines, in
         return;
     }
     auto text = [](const std::string& s, float x, float y, u32 colour) {
-        return ps2host::GameText{s, x / 512.0f, (y + 2.0f) / 448.0f, kLetters / 448.0f, colour, false, kStretch};
+        return ps2host::menu::Text(kMenu, s, x, y, colour);
     };
     auto box = [](float x, float y, float w, float h, u32 colour, std::uint8_t cover) {
-        ps2host::GameText g;
-        g.mask.assign(16, cover);
-        g.mask_w = g.mask_h = 4;
-        g.x = x / 512.0f;
-        g.y = y / 448.0f;
-        g.width = w / 512.0f;
-        g.height = h / 448.0f;
-        g.colour = colour;
-        return g;
+        return ps2host::menu::Box(kMenu, x, y, w, h, colour, cover);
     };
     std::vector<ps2host::GameText> texts;
     texts.push_back(box(0.0f, 0.0f, 512.0f, 448.0f, 0x000000u, g_select_settings ? 225 : 200));   // a dark ground
@@ -1359,11 +1391,10 @@ void ControlsLook(bool open, const std::vector<ps2host::ControlsLine>& lines, in
                          66.0f, kTitle));
     constexpr int kShown = 12;
     constexpr float kTop = 104.0f, kStep = 20.0f;
-    const int n = int(lines.size());
-    const int first = std::clamp(row - kShown / 2, 0, std::max(0, n - kShown));
-    for (int i = first; i < std::min(n, first + kShown); ++i) {
+    const ps2host::menu::Window shown = ps2host::menu::ListWindow(int(lines.size()), row, kShown);
+    for (int i = shown.first; i < shown.end; ++i) {
         const ps2host::ControlsLine& l = lines[std::size_t(i)];
-        const float y = kTop + kStep * float(i - first);
+        const float y = kTop + kStep * float(i - shown.first);
         const bool picked = i == row;
         if (picked) texts.push_back(box(72.0f, y - 3.0f, 368.0f, 16.0f, 0x2CC488u, 60));
         texts.push_back(text(l.label, 82.0f, y, picked ? 0x46F098u : kGrey));
@@ -1547,7 +1578,7 @@ void OptionsFrameDraw(lifted::Context& c, void (*draw)(lifted::Context&)) {
     Changed changed;
     for (u32 i = 0; i < 2 * 4; ++i) {
         const u32 at = kFrameTable + (2 * row) * 16 + i * 4;
-        changed.PutF(at, F32(Read32(at)) + dy);
+        changed.PutF(at, AsFloat(Read32(at)) + dy);
     }
     draw(c);
     changed.Back();
@@ -1570,7 +1601,7 @@ void HudWindow(lifted::Context& c) {
     if (!own && ps2host::GuestMemory().Read(window, 1) == 3u) {
         identity = true;
         for (u32 i = 0; i < 16 && identity; ++i)
-            identity = std::fabs(F32(Read32(window + 0x20u + i * 4u)) - ((i & 3u) == (i >> 2) ? 1.0f : 0.0f)) < 1e-4f;
+            identity = std::fabs(AsFloat(Read32(window + 0x20u + i * 4u)) - ((i & 3u) == (i >> 2) ? 1.0f : 0.0f)) < 1e-4f;
     }
     if (!own && !identity) {
         F_0045ABE0(c);
@@ -1593,7 +1624,7 @@ void HudWindow(lifted::Context& c) {
         if (type == 1u) {
             inherits = (f & 0x4u) && !(f & (0x400u | 0x80u | 0x20u));
             float lo = 0, hi = 0;
-            if (SpriteExtent(child, &lo, &hi)) widest = std::max(widest, (hi - lo) * std::fabs(F32(Read32(child + 0x20u))));
+            if (SpriteExtent(child, &lo, &hi)) widest = std::max(widest, (hi - lo) * std::fabs(AsFloat(Read32(child + 0x20u))));
             else if (identity) widest = 1e9f;       // a child that cannot be measured: as full-screen
         } else if (type == 4u) {
             const u16 sf = u16(ps2host::GuestMemory().Read(child + 0x22u, 2));
@@ -1607,27 +1638,27 @@ void HudWindow(lifted::Context& c) {
         }
     }
     const float full = 0.9f * 512.0f;
-    const bool full_screen = widest * std::fabs(F32(Read32(window + 0x20u))) >= full ||
-                             (clip && F32(Read32(clip + 8u)) >= full);
-    const float px = F32(Read32(window + 0x50u));
+    const bool full_screen = widest * std::fabs(AsFloat(Read32(window + 0x20u))) >= full ||
+                             (clip && AsFloat(Read32(clip + 8u)) >= full);
+    const float px = AsFloat(Read32(window + 0x50u));
     if (!inherits || full_screen || (identity && clip) || !(px > -512.0f && px < 1024.0f)) {
         F_0045ABE0(c);
         return;
     }
     float b = 256.0f * (1.0f - s);
     if (clip) {
-        const float rx = F32(Read32(clip)), rw = F32(Read32(clip + 8u));
+        const float rx = AsFloat(Read32(clip)), rw = AsFloat(Read32(clip + 8u));
         if (rw > 0.0f && rx > -512.0f && rx < 1024.0f) b = ZoneOffset(rx + 0.5f * rw, s);
         if (b != 0.0f && b != 512.0f * (1.0f - s)) b = (1.0f - s) * (rx + 0.5f * rw);   // between: about its centre
     }
     Changed changed;
     for (u32 r = 0; r < 4; ++r) {               // row r: x at +0, w at +0xC
         const u32 a = window + 0x20u + r * 0x10u;
-        changed.PutF(a, s * F32(Read32(a)) + b * F32(Read32(a + 0xCu)));
+        changed.PutF(a, s * AsFloat(Read32(a)) + b * AsFloat(Read32(a + 0xCu)));
     }
     if (clip) {
-        changed.PutF(clip, s * F32(Read32(clip)) + b);
-        changed.PutF(clip + 8u, s * F32(Read32(clip + 8u)));
+        changed.PutF(clip, s * AsFloat(Read32(clip)) + b);
+        changed.PutF(clip + 8u, s * AsFloat(Read32(clip + 8u)));
     }
     if (identity) changed.Put(window, Read32(window) | 0x00400000u);    // flag 0x40 (+2's bit 6): its own matrix
     F_0045ABE0(c);
@@ -1646,7 +1677,7 @@ void HudSpriteDraw(lifted::Context& c);
 
 // The OPTIONS screen's rows first (hidden or moved: OptionsSprite), then the sprite as below.
 void HudSprite(lifted::Context& c) {
-    g_last_hud_ns.store(ps2host::LastVblankNs(), std::memory_order_relaxed);
+    ps2host::scene::Note(ps2host::scene::kHud);             // a HUD sprite drawn (SelectAllowed)
     OptionsLabelTick();
     float dy = 0;
     const u32 object = u32(c.r[4]);
@@ -1657,7 +1688,7 @@ void HudSprite(lifted::Context& c) {
         return;
     }
     Changed changed;
-    changed.PutF(object + 0x54u, F32(Read32(object + 0x54u)) + dy);
+    changed.PutF(object + 0x54u, AsFloat(Read32(object + 0x54u)) + dy);
     HudSpriteDraw(c);
     changed.Back();
 }
@@ -1684,11 +1715,11 @@ void HudSpriteDraw(lifted::Context& c) {
                          "[hud] frame %llu obj %08X flags %04X pos %.1f,%.1f z %g ax %.3f,%.3f ay %.3f,%.3f verts %u "
                          "buf %08X w %g h %g\n",
                          (unsigned long long)n, unsigned(object), unsigned(ps2host::GuestMemory().Read(object + 2u, 2)),
-                         F32(Read32(object + 0x50u)), F32(Read32(object + 0x54u)), F32(Read32(object + 0x58u)),
-                         F32(Read32(object + 0x20u)), F32(Read32(object + 0x24u)), F32(Read32(object + 0x30u)),
-                         F32(Read32(object + 0x34u)), unsigned(Read32(object + 0x8Cu)), unsigned(buffer),
-                         CameraOk(buffer) ? F32(Read32(buffer + 0x50u)) : 0.0f,
-                         CameraOk(buffer) ? F32(Read32(buffer + 0xC4u)) : 0.0f);
+                         AsFloat(Read32(object + 0x50u)), AsFloat(Read32(object + 0x54u)), AsFloat(Read32(object + 0x58u)),
+                         AsFloat(Read32(object + 0x20u)), AsFloat(Read32(object + 0x24u)), AsFloat(Read32(object + 0x30u)),
+                         AsFloat(Read32(object + 0x34u)), unsigned(Read32(object + 0x8Cu)), unsigned(buffer),
+                         CameraOk(buffer) ? AsFloat(Read32(buffer + 0x50u)) : 0.0f,
+                         CameraOk(buffer) ? AsFloat(Read32(buffer + 0xC4u)) : 0.0f);
         }
     }
     // The wide picture's HUD: the same 512 columns hold a wider view, so each piece is narrowed by S = (4/3) /
@@ -1717,8 +1748,8 @@ void HudSpriteDraw(lifted::Context& c) {
         return;
     }
     const u32 buffer = Read32(object + (ps2host::GuestMemory().Read(object + 0x92u, 1) ? 0x94u : 0x98u));
-    const float x = F32(Read32(object + 0x50u));
-    float w = CameraOk(buffer) ? F32(Read32(buffer + 0x50u)) : 0.0f;
+    const float x = AsFloat(Read32(object + 0x50u));
+    float w = CameraOk(buffer) ? AsFloat(Read32(buffer + 0x50u)) : 0.0f;
     if (!(w >= 0.0f && w <= 512.0f)) w = 0.0f;
     float to = x;
     float axis_scale = s;                           // the piece's own width S times (but a line a column wide)
@@ -1729,7 +1760,7 @@ void HudSpriteDraw(lifted::Context& c) {
     // gameplay frame) in the last ten frames.
     static u32 gameplay_hud_frame = 0;
     const u32 frame_now = Read32(kFrameCounter);
-    if (x == 40.0f && F32(Read32(object + 0x54u)) == 403.0f) gameplay_hud_frame = frame_now;
+    if (x == 40.0f && AsFloat(Read32(object + 0x54u)) == 403.0f) gameplay_hud_frame = frame_now;
     const bool scene = Shows3d() && frame_now - gameplay_hud_frame > 10u;
     // A frame the 3D view places by its vertices (place 0,0, the corners in the vertices, flag 0x20 not set): the
     // squad box ("Lv.1" around an enemy group: four lines + its digits) and its kind (ZOE #1, reopened 2026-11-24:
@@ -1739,13 +1770,16 @@ void HudSpriteDraw(lifted::Context& c) {
     // 0x006E4750, x 382..432.6, the box 51 columns wide at any place). Every such sprite in the sessions moves
     // with the view (0x006D3D60.. 0x006DB350: the pickups' markers and the other squads' boxes); none is a fixed
     // HUD piece, which have their place in +0x50.
+    // Also with 2 vertices (two corners; ZOE #4, 2026-12-18): the pickups' and server towers' marker box 0x006079D0
+    // (its line to the pickup is a GS-coordinate sprite, placed right already). With 4 only it fell to the zones and
+    // was narrowed about x 0 - at 21:9 it stood ~130 columns left of its pickup (frame 4731, aspect 21:9).
     float lo = 0.0f, hi = 0.0f;
-    const bool placed_by_vertices = Shows3d() && x == 0.0f && F32(Read32(object + 0x54u)) == 0.0f &&
-                                    !(flags & 0x8000u) && Read32(object + 0x8Cu) == 4u &&
+    const bool placed_by_vertices = Shows3d() && x == 0.0f && AsFloat(Read32(object + 0x54u)) == 0.0f &&
+                                    !(flags & 0x8000u) && (Read32(object + 0x8Cu) == 4u || Read32(object + 0x8Cu) == 2u) &&
                                     SpriteExtent(object, &lo, &hi) && hi > -512.0f && lo < 1024.0f &&
                                     hi - lo < 0.9f * 512.0f;   // (also past an edge: 0x006DB350 at x 542)
-    if ((flags & 0x20u) && (std::fabs(F32(Read32(object + 0x24u))) > 0.01f ||
-                            std::fabs(F32(Read32(object + 0x30u))) > 0.01f)) {
+    if ((flags & 0x20u) && (std::fabs(AsFloat(Read32(object + 0x24u))) > 0.01f ||
+                            std::fabs(AsFloat(Read32(object + 0x30u))) > 0.01f)) {
         // A turned piece in GS coordinates (the markers turning round the player's frame, 0x007046E0.. at 60, -60
         // and 180 degrees): its axes' x narrowed, the game's turn of it went wrong - one of them stood as a slash
         // at the bottom left, over the energy bar, at every wide ratio (the maintainer 2026-11-24). As the game
@@ -1786,14 +1820,47 @@ void HudSpriteDraw(lifted::Context& c) {
         // - a bar's frame, its fill (whose length changes: by its centre it would jump zones as it shrinks) and
         // its name stay together (the boss bar: TEMPEST at 24, frame 86..494, fill from 88); others by their
         // centre's zone. Never stretched: a bar across the screen ends earlier in a wider picture.
-        const float left = (flags & 0x8000u) ? x - w * 0.5f : x, right = left + w, centre = left + w * 0.5f;
-        if (!Shows3d()) to = 256.0f + s * (x - 256.0f);         // a 2D screen: about the centre
+        float left = (flags & 0x8000u) ? x - w * 0.5f : x, right = left + w;
+        // Where its vertices really lie (ZOE #4, 2026-12-18): flag 0x8000 does not mean vertices about the place -
+        // "-PAUSE-" (0x00510A20, x 168, flags C044) has them at 0..176, so it spans 168..344 about the centre; taken
+        // as 80..256 it went to the left edge's zone. The vertices' extent (times the x axis) where they can be read.
+        float v0 = 0.0f, v1 = 0.0f;
+        if (SpriteExtent(object, &v0, &v1)) {
+            const float a = AsFloat(Read32(object + 0x20u));
+            if (a > 0.0f && v1 > v0) left = x + v0 * a, right = x + v1 * a;
+        }
+        const float centre = 0.5f * (left + right);
+        // Anchored at the screen's centre (x 256): stays about the centre, as the halves above - with its vertices
+        // read, a left half at 172..256 (0x006533B0.., y 350) fell just into the left zone (centre 214).
+        // (within half a column: two wide panels at "256.0" sliding in from below, 0x005DF1B0 / 0x005DF320, frame 11655,
+        // vertices -198..198, missed an exact test and went from the right zone to the left)
+        const bool at_centre = std::fabs(x - 256.0f) < 0.5f;
+        {   // ZOE_HUD_ZONE_LOG=1 (diagnosis, ZOE #4): each object once whose zone the vertex extent changed
+            static const bool zone_log = std::getenv("ZOE_HUD_ZONE_LOG") != nullptr;
+            if (zone_log && Shows3d()) {
+                auto zone = [](float l, float r, float c) {
+                    return (l < 128.0f || (r <= 384.0f && c < 215.0f)) ? 'L' : (r > 384.0f || c >= 297.0f) ? 'R' : 'C';
+                };
+                const float ol = (flags & 0x8000u) ? x - w * 0.5f : x;
+                const char was = zone(ol, ol + w, ol + w * 0.5f), now = at_centre ? 'C' : zone(left, right, centre);
+                static std::string seen;
+                char key[16];
+                std::snprintf(key, sizeof key, "%08X%c", unsigned(object), now);
+                if (was != now && seen.find(key) == std::string::npos) {
+                    seen += key;
+                    std::fprintf(stderr, "[hud-zone] frame %u obj %08X flags %04X pos %.1f,%.1f w %.1f verts %.1f..%.1f zone %c -> %c\n",
+                                 unsigned(Read32(kFrameCounter)), unsigned(object), unsigned(flags), x,
+                                 AsFloat(Read32(object + 0x54u)), w, left, right, was, now);
+                }
+            }
+        }
+        if (!Shows3d() || at_centre) to = 256.0f + s * (x - 256.0f);   // a 2D screen / at the centre: about it
         else if (left < 128.0f || (right <= 384.0f && centre < 215.0f)) to = s * x;
         else if (right > 384.0f || centre >= 297.0f) to = 512.0f - s * (512.0f - x);
         else to = 256.0f + s * (x - 256.0f);
     }
     const u32 saved[3] = {Read32(object + 0x50u), Read32(object + 0x20u), Read32(object + 0x30u)};
-    const u32 wrote[3] = {Bits(to), Bits(F32(saved[1]) * axis_scale), Bits(F32(saved[2]) * axis_scale)};
+    const u32 wrote[3] = {AsBits(to), AsBits(AsFloat(saved[1]) * axis_scale), AsBits(AsFloat(saved[2]) * axis_scale)};
     Write32(object + 0x50u, wrote[0]);
     Write32(object + 0x20u, wrote[1]);
     Write32(object + 0x30u, wrote[2]);
@@ -1834,18 +1901,6 @@ void ConfigurationFromSave(lifted::Context& c) {
     ps2host::GuestMemory().Write(0x004DFCA4u, GameLanguage(), 4);
 }
 
-// 0x00466FB8: the address of IOP_MAIN's status block (its word at +4: bit 31 set while a command to the sound
-// driver waits for its answer). 24 loops in the executable call it and branch back until bit 31 clears - the EE
-// spinning for the IOP (scratchpad pollscan.py). The IOP ran only at interrupts meanwhile and answered a blank
-// late: ZOE US's 66 ms holds every ~7 s in fights started in one (0x004375E8 sends three commands and polls;
-// the heavy-blank sampler, toolkit 532935a, had 77 % of that blank there, the IOP given 17-40 k instructions
-// instead of ~90 k; M4 2026-11-14). As it is, then - while the answer is still out - an IOP slice, its replies
-// delivered (RunIopBetweenSteps; real time only), as the console's IOP runs beside the spinning EE.
-void IopStatusPoll(lifted::Context& c) {
-    F_00466FB8(c);
-    if (ps2host::GuestMemory().Read(u32(c.r[2]) + 4u, 4) & 0x80000000u) ps2host::RunIopBetweenSteps();
-}
-
 }  // namespace
 
 void RegisterDub();     // dub.cpp: the Japanese voices from the player's Japanese disc (M9)
@@ -1854,13 +1909,15 @@ void DubSceneStep(int step);
 
 void RegisterGameOverrides() {
     RegisterDub();
-    // VIF1 in one stage (2026-12-08): the toolkit's split (God of War II's gain) costs ZOE time - the boss replay in
-    // real time 90.4-91.5 % game speed with it, 92.7 % without (v0.8.7 93.1-93.6 %). PS2HOST_VIF1_SPLIT=1 tries it.
-    ps2host::SetVif1SplitDefault(false);
-    // Palettes baked into the texels (2026-12-08, the maintainer's go): the boss replay at 1440 GPU 47.2 -> 40.5 W,
-    // 720 16-17.6 -> 15.4-15.7 W, the same speed; hangar 168/168 as recorded. (The first run in a fresh pipeline cache
-    // may stall once while the driver builds baked mode's pipelines.) PS2HOST_GPU_BAKED_CLUT=0: the indices, as before.
-    ps2host::SetPaletteBakedDefault(true);
+    // The renderer defaults are in game.json "setting_defaults" (porting_guide 4f, consolidation A.18), so a replay or
+    // a leg draws as the game ships:
+    // - vif1_split "0", VIF1 in one stage (2026-12-08): the toolkit's split (God of War II's gain) costs ZOE time - the
+    //   boss replay in real time 90.4-91.5 % game speed with it, 92.7 % without (v0.8.7 93.1-93.6 %).
+    //   PS2HOST_VIF1_SPLIT=1 tries it.
+    // - palette_baked "1", palettes baked into the texels (2026-12-08, the maintainer's go): the boss replay at 1440
+    //   GPU 47.2 -> 40.5 W, 720 16-17.6 -> 15.4-15.7 W, the same speed; hangar 168/168 as recorded. (The first run in
+    //   a fresh pipeline cache may stall once while the driver builds baked mode's pipelines.) PS2HOST_GPU_BAKED_CLUT=0:
+    //   the indices, as before.
     // The subtitle language (see GameLanguage): an experiment of the language research (M9 groundwork,
     // 2026-11-13) - the game's own variable, set where the game sets it.
     ps2host::Override(0x00466388u, LanguageAtStart, "language index from the 'language' setting (US: English fixed)");
@@ -1933,8 +1990,22 @@ void RegisterGameOverrides() {
     // (games/zoe/port/overrides.cpp, 0x00435C78 there): `for (;;) F_00436818(stream)`, loop head 0x00435720.
     ps2host::AddIdleLoop(0x00435720u);
 
-    // IOP waits (M4, 2026-11-14): see IopStatusPoll.
-    ps2host::Override(0x00466FB8u, IopStatusPoll, "IOP_MAIN's status block: the IOP runs while the EE polls it");
+    // IOP waits (M4, 2026-11-14). 0x00466FB8: the address of IOP_MAIN's status block (its word at +4: bit 31 set
+    // while a command to the sound driver waits for its answer). 24 loops in the executable call it and branch back
+    // until bit 31 clears - the EE spinning for the IOP (scratchpad pollscan.py; engine tools/iop_poll_scan.py finds
+    // exactly this site). The IOP ran only at interrupts meanwhile and answered a blank late: ZOE US's 66 ms holds
+    // every ~7 s in fights started in one (0x004375E8 sends three commands and polls; the heavy-blank sampler,
+    // toolkit 532935a, had 77 % of that blank there, the IOP given 17-40 k instructions instead of ~90 k). As it
+    // is, then - while the answer is still out - an IOP slice, its replies delivered (RunIopBetweenSteps; real time
+    // only), as the console's IOP runs beside the spinning EE: the toolkit's poll site (run.h, consolidation A.23).
+    {
+        ps2host::IopPollSite site;
+        site.address = 0x00466FB8u;
+        site.original = F_00466FB8;
+        site.status_offset = 4;
+        site.mask = 0x80000000u;
+        ps2host::AddIopPollSite(site);
+    }
 
     // The pipelines the game draws with, made while it starts (pipeline_keys.inc; 2026-11-18: a cold shader cache
     // took 8.3 s on one worker).

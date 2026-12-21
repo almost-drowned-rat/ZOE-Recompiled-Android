@@ -15,18 +15,6 @@
 #include "ps2host/settings.h"
 #include "ps2platform/platform.h"
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
-#include <iconv.h>
-#endif
-
 #include <algorithm>
 #include <cstdlib>
 #include <cctype>
@@ -723,31 +711,6 @@ std::map<u64, std::string>& JapaneseTexts() {
     return lines;
 }
 
-// EUC-JP (the Japanese disc's subtitles) to UTF-8.
-std::string Utf8FromEucJp(const std::string& euc) {
-#ifdef _WIN32
-    const int n = MultiByteToWideChar(20932, 0, euc.data(), int(euc.size()), nullptr, 0);
-    if (n <= 0) return {};
-    std::wstring wide(std::size_t(n), L'\0');
-    MultiByteToWideChar(20932, 0, euc.data(), int(euc.size()), wide.data(), n);
-    const int m = WideCharToMultiByte(CP_UTF8, 0, wide.data(), n, nullptr, 0, nullptr, nullptr);
-    std::string out(std::size_t(m > 0 ? m : 0), '\0');
-    if (m > 0) WideCharToMultiByte(CP_UTF8, 0, wide.data(), n, out.data(), m, nullptr, nullptr);
-    return out;
-#else
-    iconv_t cd = iconv_open("UTF-8", "EUC-JP");
-    if (cd == iconv_t(-1)) return {};
-    std::string in = euc, out(euc.size() * 2 + 16, '\0');
-    char* src = in.data();
-    char* dst = out.data();
-    std::size_t left = in.size(), room = out.size();
-    iconv(cd, &src, &left, &dst, &room);
-    iconv_close(cd);
-    out.resize(out.size() - room);
-    return out;
-#endif
-}
-
 const TranslatedLine* Translated(const std::string& japanese) { return FindByHash(Pack().translated, Fnv1a(japanese)); }
 
 // The Japanese lines: the scene's subtitle channel with the most lines that say something (0; some scenes 5 or 1).
@@ -780,7 +743,7 @@ std::vector<u8> TranslatedPrefix(const std::vector<u8>& prefix, const Subtitles&
             if (lang == 0u && JapaneseChosen()) {                           // (the marker; the line kept)
                 char marker[24];
                 std::snprintf(marker, sizeof marker, "#J%016llx", (unsigned long long)Fnv1a(l.text));
-                JapaneseTexts()[Fnv1a(l.text)] = Utf8FromEucJp(l.text);
+                JapaneseTexts()[Fnv1a(l.text)] = ps2platform::ToUtf8(l.text, ps2platform::TextEncoding::kEucJp);
                 lines[k].push_back(TextLine{l.start, l.end, l.flags, marker});
                 continue;
             }

@@ -11,7 +11,7 @@
     { "region": "USA", "serial": "SLUS-20148" },
     { "region": "Japan", "serial": "SLPM-65019" }
   ],
-  "toolchain": "ps2recomp-option-p",
+  "toolchain": "Option-P",
   "approach": "Static recompilation of the player's own disc on the device at the first start, Vulkan renderer",
   "maintainers": [
     {
@@ -25,8 +25,8 @@
       "url": "https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled"
     },
     {
-      "label": "ps2recomp-option-p toolkit",
-      "url": "https://github.com/almost-drowned-rat/ps2recomp-option-p"
+      "label": "Option-P toolkit",
+      "url": "https://github.com/almost-drowned-rat/Option-P"
     }
   ],
   "notes": "Android version of Zone of the Enders Recompiled (USA disc; the Japanese disc optional for the Japanese voices). Made with AI assistance."

@@ -67,6 +67,11 @@ own controls or touch buttons.
 
 ## Status
 
+**v0.8.0** - based on
+[Zone of the Enders Recompiled v0.9.0](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.9.0)
+(every Option-P change since v0.8.9: graphics and processor work; our menus in the game's language; the HUD
+stays in place at wide aspect ratios). The game is built again once after the update.
+
 **v0.7.0** - based on
 [Zone of the Enders Recompiled v0.8.9](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.8.9)
 (RECOMP OPTIONS tidied up with a new OPTION-P page, CUTSCENE ENHANCEMENT, TEXTURE FILTERING Fast by default, CORE
@@ -78,7 +83,7 @@ update.
 
 **v0.5.0** - an app of its own, with its own version numbers. Based on
 [Zone of the Enders Recompiled v0.8.6](https://github.com/almost-drowned-rat/ZoneOfTheEnders-Recompiled/releases/tag/v0.8.6)
-(Windows / Linux) and the toolkit [ps2recomp-option-p](https://github.com/almost-drowned-rat/ps2recomp-option-p)
+(Windows / Linux) and the toolkit [Option-P](https://github.com/almost-drowned-rat/Option-P)
 `ad3b491`. Download the APK from the [latest release](https://github.com/almost-drowned-rat/ZOE-Recompiled-Android/releases/latest)
 and install it (Android 10+, arm64). It is signed with the project's own key - every later update installs over it.
 
