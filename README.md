@@ -47,7 +47,7 @@ own controls or touch buttons.
 |---|---|---|
 | ⚙️ | **Native, no emulator** | - the PS2's program translated to C++<br>- its vector units and the sound processor translated too<br>- compiled for arm64<br>- the picture drawn with Vulkan |
 | 💿 | **Built from your own disc** | - your USA disc image, `.iso` or `.chd`<br>- translated and compiled on the device<br>- the app carries no game code<br>- the first start about 12 minutes on a Snapdragon 8 Gen 2, once<br>- every later start goes straight into the game<br>- your disc images are only read, never changed or deleted |
-| 📱 | **Made for Android** | - always landscape<br>- one setup screen: disc image, Japanese disc, subtitle pack, graphics driver<br>- the screen stays on during the setup<br>- **Quit** asks first, then stops cleanly<br>- updates install over the previous version and keep your saves<br>- automatic updates through Obtainium |
+| 📱 | **Made for Android** | - landscape, or turned by **Rotation** (BACK menu): portrait with the picture at the top<br>- one setup screen: disc image, Japanese disc, subtitle pack, graphics driver<br>- the screen stays on during the setup<br>- **Quit** asks first, then stops cleanly<br>- updates install over the previous version and keep your saves<br>- automatic updates through Obtainium |
 | 🖥️ | **Graphics driver of your choice** | - the system driver<br>- or a Turnip package (`.adpkg.zip`) from a file<br>- up to 5 packages kept<br>- switched in the BACK menu<br>- no driver comes with the app |
 | ✨ | **Picture** | - render resolution up to 5x<br>- 4:3, 16:9, 16:10 and 21:9 - widened, never stretched<br>- field of view<br>- antialiasing: FXAA, SMAA, SSAA 2x / 4x<br>- anisotropic filter and bloom<br>- upscaling: bilinear or FSR 1 |
 | 🧰 | **RECOMP OPTIONS** | - everything of the PC port, in the game's own OPTIONS menu<br>- POST PROCESSING, DISPLAY, PERFORMANCE, RENDERING, LANGUAGE<br>- V-sync, FPS, frame time, game speed<br>- texture filtering (*auto* is *fast* on Android)<br>- shader compile mode and shader notice |
@@ -148,7 +148,7 @@ Click a topic to open it.
   driver; **Quit** asks first, then stops cleanly.
 - **Graphics driver of your choice** - the system driver or a **Turnip** package (`.adpkg.zip`) from a file; up to 5
   packages are kept and can be switched in the BACK menu. No driver comes with the app.
-- **Always landscape**, the screen stays on during the setup.
+- **Landscape by default**; **Rotation** in the BACK menu allows portrait and upside down. The screen stays on during the setup.
 
 </details>
 
@@ -195,6 +195,8 @@ Click a topic to open it.
     used), **Edit touch controls** (button size: move and resize single buttons, snap to grid, grid size, size of all
     buttons; opacity, show or hide single buttons, stick position floating / fixed, stick sensitivity), **Reset touch
     layout**
+  - **Rotation** - a tick per angle: 0° landscape, 90° portrait, 180° and 270° upside down (one ticked: fixed;
+    several: turns with the device, not while rotation is locked); portrait: the picture at the top, touch controls below
   - **Graphics driver** - the system driver or up to 5 kept Turnip packages
   - **About and licences**
   - **Import / Export** - **Saves** (export / import), **Export log**, **Boot animation**, **Subtitles** (import
